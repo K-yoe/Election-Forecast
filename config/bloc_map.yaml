@@ -1,0 +1,23 @@
+# How MECo candidates are grouped into camps (2026) and blocs (past elections).
+# Every rule carries a reason. See docs/PLAN.md Section 3.
+
+camps:
+  # Order used for every camp array and table column.
+  order: [MUAFAKAT, PH, BERSATU, BERSAMA, OTHER]
+  # Applied to SE-16 rows. Rules are checked top to bottom; the first match wins.
+  # A rule matches when every field it lists matches.
+  rules:
+    - camp: MUAFAKAT
+      coalition: [BN, PN]
+      reason: BN and PN contest Melaka 2026 as one pact (Muafakat Melaka), so their candidates form one camp.
+    - camp: PH
+      coalition: [PH]
+      reason: PH contests as a coalition (PKR, DAP, AMANAH).
+    - camp: BERSATU
+      party: [BERSATU]
+      reason: Bersatu stands outside the pact in Melaka 2026; MECo codes its candidates coalition ALONE.
+    - camp: BERSAMA
+      party: [BERSAMA]
+      reason: New party with no 2021 history; modelled as its own layer (PLAN Section 7.4).
+  default: OTHER
+  default_reason: PUTRA and independents (BEBAS) are too few (4 candidates) to model separately.
