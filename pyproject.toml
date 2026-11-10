@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "melaka"
+version = "0.1.0"
+description = "Probabilistic seat forecast for the 2026 Melaka state election (PRN Melaka)"
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=2.2",
+    "numpy",
+    "pyarrow",
+    "pyyaml",
+    "scipy",
+    "pymc>=5.16",
+    "arviz",
+    "scikit-learn",
+    "statsmodels",
+    "matplotlib",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
