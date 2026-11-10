@@ -1,1 +1,128 @@
-"""Benchmark models, rungs 0-3 (T6)."""
+"""Benchmark models, rungs 0-3 (T6).
+
+Every function predicts seat vote shares for a target election from a base
+election. Shares are DataFrames indexed by dun_code with one column per bloc
+(or camp); the target election's results are never an input.
+
+Rung 0  previous winner holds   base shares unchanged
+Rung 1  uniform swing           base + statewide swing
+Rung 2  proportional swing      base x (statewide target / statewide base)
+Rung 3  ethnic swing            base + W @ group swing
+"""
+
+import numpy as np
+import pandas as pd
+from scipy.optimize import nnls
+
+TOL = 1e-9
+
+
+def _renormalise(shares: pd.DataFrame) -> pd.DataFrame:
+    shares = shares.clip(lower=0.0)
+    total = shares.sum(axis=1)
+    if (total <= 0).any():
+        raise ValueError(f"no positive share left in seats {total.index[total <= 0].tolist()}")
+    return shares.div(total, axis=0)
+
+
+def statewide(shares: pd.DataFrame, weights: pd.Series) -> pd.Series:
+    """Statewide share of each bloc: seat shares weighted by seat votes."""
+    w = weights.reindex(shares.index)
+    if w.isna().any():
+        raise ValueError(f"no weight for seats {w.index[w.isna()].tolist()}")
+    return shares.mul(w, axis=0).sum() / w.sum()
+
+
+def winners(shares: pd.DataFrame) -> pd.Series:
+    """Leading bloc in each seat."""
+    return shares.idxmax(axis=1)
+
+
+def previous_winner_holds(base: pd.DataFrame) -> pd.DataFrame:
+    """Rung 0: nothing changes, so the previous winner leads again."""
+    return base.copy()
+
+
+def uniform_swing(base: pd.DataFrame, swing: pd.Series) -> pd.DataFrame:
+    """Rung 1: add the statewide swing (target minus base) to every seat."""
+    return _renormalise(base.add(swing.reindex(base.columns), axis=1))
+
+
+def proportional_swing(base: pd.DataFrame, swing: pd.Series, weights: pd.Series) -> pd.DataFrame:
+    """Rung 2: scale each bloc by its statewide target / statewide base ratio."""
+    state_base = statewide(base, weights)
+    state_target = state_base + swing.reindex(base.columns)
+    stuck = [k for k in base.columns if state_base[k] <= 0 and abs(swing[k]) > TOL]
+    if stuck:
+        raise ValueError(f"proportional swing cannot move blocs with no base share anywhere: {stuck}")
+    ratio = (state_target / state_base.where(state_base > 0, 1.0)).where(state_base > 0, 1.0)
+    return _renormalise(base.mul(ratio, axis=1))
+
+
+def group_support_nnls(W: pd.DataFrame, Y: pd.DataFrame) -> pd.DataFrame:
+    """Group support S (groups x blocs) by non-negative least squares.
+
+    One regression per bloc (Y_k ~ W @ S_k, S_k >= 0), then each group's row is
+    rescaled to sum to 1.
+    """
+    Y = Y.reindex(W.index)
+    if Y.isna().any().any():
+        raise ValueError("Y is missing seats that W has")
+    S = np.column_stack([nnls(W.to_numpy(dtype=float), Y[k].to_numpy(dtype=float))[0] for k in Y.columns])
+    S = pd.DataFrame(S, index=W.columns, columns=Y.columns)
+    return S.div(S.sum(axis=1), axis=0)
+
+
+def group_swing(swing: pd.Series, w_bar: pd.Series, from_groups: pd.Series) -> pd.DataFrame:
+    """Group swing (groups x blocs) that adds up to the statewide swing.
+
+    from_groups: share of the statewide swing coming from each group (sums to 1).
+    w_bar: each group's share of the statewide electorate.
+    """
+    if abs(swing.sum()) > TOL:
+        raise ValueError("statewide swing must sum to zero across blocs")
+    from_groups = from_groups.reindex(w_bar.index).fillna(0.0)
+    if abs(from_groups.sum() - 1.0) > TOL:
+        raise ValueError("swing_from_groups must sum to 1")
+    per_group = from_groups / w_bar
+    return pd.DataFrame(np.outer(per_group, swing), index=w_bar.index, columns=swing.index)
+
+
+def cap_group_swing(delta: pd.DataFrame, S: pd.DataFrame) -> pd.DataFrame:
+    """Shrink a group's swing so that no bloc's support in that group goes below zero."""
+    S = S.reindex(index=delta.index, columns=delta.columns)
+    losing = delta < 0
+    room = (S / -delta).where(losing)            # how much of the swing each loss can absorb
+    factor = room.min(axis=1).clip(upper=1.0).fillna(1.0)
+    return delta.mul(factor, axis=0)
+
+
+def ethnic_swing(base: pd.DataFrame, W: pd.DataFrame, delta: pd.DataFrame) -> pd.DataFrame:
+    """Rung 3: move each seat by its own group mix, share_i = base_i + W_i @ delta."""
+    missing = sorted(set(base.index) - set(W.index))
+    if missing:
+        raise ValueError(f"no group shares (W) for seats {missing}")
+    W = W.loc[base.index, list(delta.index)]
+    change = pd.DataFrame(W.to_numpy() @ delta[base.columns].to_numpy(), index=base.index, columns=base.columns)
+    return _renormalise(base + change)
+
+
+def apply_presence(shares: pd.DataFrame, presence: pd.DataFrame) -> pd.DataFrame:
+    """Blocs with no candidate in a seat get share 0; the rest are rescaled."""
+    presence = presence.reindex(index=shares.index, columns=shares.columns)
+    if presence.isna().any().any():
+        raise ValueError("presence does not cover every seat and bloc")
+    return _renormalise(shares.where(presence.astype(bool), 0.0))
+
+
+def win_probabilities(shares: pd.DataFrame, sigma: float, draws: int, seed: int,
+                      presence: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Share of noisy draws each bloc wins: N(0, sigma) noise per seat and bloc."""
+    rng = np.random.default_rng(seed)
+    noisy = shares.to_numpy(dtype=float) + sigma * rng.standard_normal((draws, *shares.shape))
+    if presence is not None:
+        standing = presence.reindex(index=shares.index, columns=shares.columns).to_numpy(dtype=bool)
+        noisy = np.where(standing, noisy, -np.inf)
+    lead = noisy.argmax(axis=2)                                   # draws x seats
+    wins = (lead[:, :, None] == np.arange(shares.shape[1])).mean(axis=0)
+    return pd.DataFrame(wins, index=shares.index, columns=shares.columns)

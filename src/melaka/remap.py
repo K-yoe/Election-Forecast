@@ -36,6 +36,18 @@ def bloc_votes(ballots: pd.DataFrame, election: str) -> pd.DataFrame:
     return votes
 
 
+def bloc_presence(ballots: pd.DataFrame, election: str) -> pd.DataFrame:
+    """Boolean seats x blocs table: did the bloc have a candidate in the seat?
+
+    Built from the nomination list only (who stood), not from votes.
+    """
+    b = ballots[ballots.election == election]
+    counts = pd.crosstab(b.dun_code, assign_bloc(b, election))
+    presence = counts.reindex(columns=list(BLOCS), fill_value=0).sort_index() > 0
+    presence.index.name, presence.columns.name = "dun_code", None
+    return presence
+
+
 def shares_from_votes(votes: pd.DataFrame, valid: pd.Series, zero_adjust: bool = False) -> pd.DataFrame:
     """Bloc share = bloc votes / votes_valid. Rows sum to 1.
 
