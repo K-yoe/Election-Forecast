@@ -21,3 +21,24 @@ camps:
       reason: New party with no 2021 history; modelled as its own layer (PLAN Section 7.4).
   default: OTHER
   default_reason: PUTRA and independents (BEBAS) are too few (4 candidates) to model separately.
+
+blocs:
+  # Order used for every bloc array and table column (past elections).
+  order: [BN, PH, PN, OTHER]
+  # MECo coalition, as coded at nomination, -> bloc. Anything not listed -> default.
+  by_election:
+    SE-15:
+      coalition: {BN: BN, PH: PH, PN: PN}
+      reason: 2021 was a three-coalition contest; independents, PUTRA and IMAN (coalition ALONE) go to OTHER.
+    SE-14:
+      coalition: {BN: BN, PH: PH, GS: PN}
+      reason: >-
+        2018 backtest base. Bersatu stood inside PH (MECo codes it coalition PH), so it stays in PH.
+        PAS stood as Gagasan Sejahtera (GS), the precursor of the PN bloc, so GS maps to PN.
+        Independents (coalition ALONE) go to OTHER.
+  default: OTHER
+  # Zero-free shares for the Dirichlet likelihood: (votes + c) / (votes_valid + c * n_blocs), renormalised.
+  zero_adjust_pseudo_count: 0.5
+  zero_adjust_reason: >-
+    Half a vote per bloc (the PLAN T4 rule, (votes + 0.5) / (votes_valid + 2) with 4 blocs) removes zeros
+    without visibly moving any real share; seats have thousands of valid votes.
