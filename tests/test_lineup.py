@@ -116,3 +116,51 @@ def test_presence_matrix_matches_camp_counts(lu):
     pm = lineup.presence_matrix(lu)
     assert pm.shape == (28, 5)
     assert pm.sum().to_dict() == lu.camp.value_counts().reindex(lineup.CAMPS).to_dict()
+
+
+# ---------- config mistakes must fail loudly ----------
+
+def _camps_cfg(**overrides):
+    import copy
+    from melaka.config import bloc_map
+    cfg = copy.deepcopy(bloc_map()["camps"])
+    cfg.update(overrides)
+    return cfg
+
+
+_ONE_ROW = pd.DataFrame({"coalition": ["ALONE"], "party": ["BERSATU"]})
+
+
+def test_unknown_rule_key_raises():
+    cfg = _camps_cfg()
+    cfg["rules"][2] = {"camp": "BERSATU", "coalition": ["ALONE"], "partyy": ["BERSATU"]}
+    with pytest.raises(ValueError, match="partyy"):
+        lineup.assign_camp(_ONE_ROW, cfg)
+
+
+def test_default_camp_not_in_order_raises():
+    with pytest.raises(ValueError, match="OTHERS"):
+        lineup.assign_camp(_ONE_ROW, _camps_cfg(default="OTHERS"))
+
+
+def test_presence_matrix_rejects_unknown_camp():
+    lu = pd.DataFrame({"dun_code": ["N.01", "N.01"], "camp": ["PH", "OTHERS"]})
+    with pytest.raises(ValueError, match="OTHERS"):
+        lineup.presence_matrix(lu)
+
+
+def test_check_lineup_requires_every_camp_to_stand_somewhere(lu):
+    lineup.check_lineup(lu)  # the real line-up passes
+    no_bersatu = lu.assign(camp=lu.camp.replace({"BERSATU": "OTHER"}))  # e.g. party typo BERSATUU
+    with pytest.raises(ValueError, match="BERSATU"):
+        lineup.check_lineup(no_bersatu)
+
+
+def test_uncontested_winner_counts_as_incumbent():
+    b = _ballots(
+        [
+            ("SE-15", "N.01", "A", "u1", "BN", "UMNO", "won_uncontested"),
+            ("SE-16", "N.01", "A", "u1", "BN", "UMNO", "pending"),
+        ]
+    )
+    assert lineup.build_lineup(b).is_incumbent.tolist() == [True]

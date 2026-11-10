@@ -8,6 +8,16 @@ from melaka.lineup import CAMPS
 TOL = 1e-9
 
 
+def assert_rows_sum_to_1(x, axis=1):
+    np.testing.assert_allclose(np.asarray(x).sum(axis=axis), 1.0, rtol=0, atol=TOL)
+
+
+def test_sum_check_is_strict():
+    assert_rows_sum_to_1(np.array([[0.5, 0.5 + 1e-10]]))
+    with pytest.raises(AssertionError):
+        assert_rows_sum_to_1(np.array([[0.5, 0.5 + 9e-8]]))
+
+
 @pytest.fixture(scope="module")
 def data():
     return ingest.load_ballots(), ingest.load_stats()
@@ -55,7 +65,7 @@ def test_shares_are_28_by_4_and_sum_to_1(shares, election, adj):
     assert sh.shape == (28, 4)
     assert list(sh.columns) == list(remap.BLOCS)
     assert list(sh.index) == [f"N.{i:02d}" for i in range(1, 29)]
-    np.testing.assert_allclose(sh.sum(axis=1), 1.0, atol=TOL)
+    assert_rows_sum_to_1(sh)
     assert (sh >= 0).all().all()
 
 
@@ -115,7 +125,7 @@ def test_remap_lambda_1_gives_no_bersatu(shares):
     out = remap.remap_to_2026(shares[("SE-15", False)], lam=1.0)
     assert list(out.columns) == list(CAMPS)
     assert (out.BERSATU == 0).all()
-    np.testing.assert_allclose(out.sum(axis=1), 1.0, atol=TOL)
+    assert_rows_sum_to_1(out)
 
 
 def test_remap_formula(toy):
@@ -147,9 +157,24 @@ def test_remap_broadcasts_lambda_per_draw(toy):
     assert out.shape == (3, 2, 5)
     for d, lam in enumerate(lams):
         np.testing.assert_allclose(out[d], remap.remap_to_2026(toy, lam=lam).to_numpy())
-    np.testing.assert_allclose(out.sum(axis=-1), 1.0, atol=TOL)
+    assert_rows_sum_to_1(out, axis=-1)
 
 
 def test_remap_rejects_wrong_bloc_count():
     with pytest.raises(ValueError):
         remap.remap_to_2026(np.ones((2, 3)) / 3, lam=0.5)
+
+
+def test_bloc_rule_mapping_to_unknown_bloc_raises():
+    import copy
+    from melaka.config import bloc_map
+    cfg = copy.deepcopy(bloc_map()["blocs"])
+    cfg["by_election"]["SE-15"]["coalition"]["BN"] = "BNN"
+    with pytest.raises(ValueError, match="BNN"):
+        remap.assign_bloc(pd.DataFrame({"coalition": ["BN"]}), "SE-15", blocs_cfg=cfg)
+
+
+def test_zero_valid_votes_raises():
+    votes = pd.DataFrame({"BN": [0], "PH": [0], "PN": [0], "OTHER": [0]}, index=["N.01"])
+    with pytest.raises(ValueError, match="votes_valid"):
+        remap.shares_from_votes(votes, pd.Series([0], index=["N.01"]))

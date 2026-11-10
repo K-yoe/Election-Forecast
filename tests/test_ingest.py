@@ -68,3 +68,19 @@ def test_counts_are_integers(ballots, stats):
     assert pd.api.types.is_integer_dtype(ballots.votes)
     assert pd.api.types.is_integer_dtype(stats.voters_total)
     assert pd.api.types.is_integer_dtype(stats.votes_valid)
+
+
+def test_win_results_include_uncontested():
+    assert set(ingest.WIN_RESULTS) == {"won", "won_uncontested"}
+
+
+def test_meco_clone_is_at_the_pinned_commit():
+    pinned = (ingest.ROOT / "data" / "raw" / "meco_commit.txt").read_text().strip()
+    assert ingest.check_meco_pin() == pinned
+
+
+def test_meco_pin_mismatch_raises(tmp_path):
+    wrong = tmp_path / "meco_commit.txt"
+    wrong.write_text("0" * 40 + "\n")
+    with pytest.raises(ValueError, match="meco_commit"):
+        ingest.check_meco_pin(pin_file=wrong)

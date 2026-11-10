@@ -16,10 +16,13 @@ BLOCS: tuple[str, ...] = tuple(bloc_map()["blocs"]["order"])
 SHARE_ELECTIONS = {"SE-15": "2021", "SE-14": "2018"}
 
 
-def assign_bloc(df: pd.DataFrame, election: str) -> pd.Series:
+def assign_bloc(df: pd.DataFrame, election: str, blocs_cfg: dict | None = None) -> pd.Series:
     """Bloc for each row, from the MECo coalition coded at nomination."""
-    cfg = bloc_map()["blocs"]
+    cfg = blocs_cfg or bloc_map()["blocs"]
     rules = cfg["by_election"][election]  # KeyError for elections with no rule
+    unknown = (set(rules["coalition"].values()) | {cfg["default"]}) - set(cfg["order"])
+    if unknown:
+        raise ValueError(f"bloc rules for {election} use blocs not in blocs.order: {sorted(unknown)}")
     return df.coalition.map(rules["coalition"]).fillna(cfg["default"]).astype(object)
 
 
@@ -40,6 +43,9 @@ def shares_from_votes(votes: pd.DataFrame, valid: pd.Series, zero_adjust: bool =
     from config. Gives zero-free shares for the Dirichlet likelihood.
     """
     valid = valid.reindex(votes.index)
+    if not (valid > 0).all():
+        bad = valid.index[~(valid > 0)].tolist()
+        raise ValueError(f"votes_valid is missing or 0 in {bad} (uncontested or unknown seat)")
     gap = votes.sum(axis=1) - valid
     if (gap != 0).any():
         bad = gap[gap != 0].index.tolist()

@@ -18,7 +18,7 @@ camps:
       reason: Bersatu stands outside the pact in Melaka 2026; MECo codes its candidates coalition ALONE.
     - camp: BERSAMA
       party: [BERSAMA]
-      reason: New party with no 2021 history; modelled as its own layer (PLAN Section 7.4).
+      reason: New party with no 2021 history; modelled as its own layer (PLAN T11 step 8).
   default: OTHER
   default_reason: PUTRA and independents (BEBAS) are too few (4 candidates) to model separately.
 

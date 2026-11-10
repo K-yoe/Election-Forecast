@@ -3,16 +3,20 @@
 Seats are always identified by ``dun_code`` (e.g. "N.01"), never by name.
 """
 
+import subprocess
 from pathlib import Path
 
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
 MECO = ROOT / "data" / "raw" / "meco" / "data"
+MECO_PIN = ROOT / "data" / "raw" / "meco_commit.txt"
 INTERIM = ROOT / "data" / "interim"
 PROCESSED = ROOT / "data" / "processed"
 
 ELECTIONS = ["SE-13", "SE-14", "SE-15", "SE-16"]
+# MECo `result` labels that mean the candidate won the seat.
+WIN_RESULTS = ("won", "won_uncontested")
 
 BALLOT_COUNTS = ["votes"]
 STAT_COUNTS = [
@@ -24,6 +28,21 @@ STAT_COUNTS = [
     "majority",
     "n_candidates",
 ]
+
+
+def check_meco_pin(meco_dir: Path = MECO.parent, pin_file: Path = MECO_PIN) -> str:
+    """Return the MECo clone's commit; raise if it differs from meco_commit.txt."""
+    pinned = Path(pin_file).read_text().strip()
+    head = subprocess.run(
+        ["git", "-C", str(meco_dir), "rev-parse", "HEAD"],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    if head != pinned:
+        raise ValueError(
+            f"MECo clone is at {head} but {Path(pin_file).name} pins {pinned}; "
+            f"run: git -C {meco_dir} checkout {pinned}"
+        )
+    return head
 
 
 def seat_code(seat: pd.Series) -> pd.Series:
@@ -61,6 +80,7 @@ def load_stats(state: str = "Melaka") -> pd.DataFrame:
 
 def write_interim(state: str = "Melaka") -> dict[str, Path]:
     """Write results_long.parquet and seat_stats.parquet to data/interim/."""
+    check_meco_pin()
     INTERIM.mkdir(parents=True, exist_ok=True)
     paths = {
         "results_long": INTERIM / "results_long.parquet",
