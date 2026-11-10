@@ -1,0 +1,43 @@
+# Backtest assumptions (T6, T7). See docs/PLAN.md T6-T7.
+# PRE-REGISTERED: written and committed on 2026-11-10, before any backtest code
+# was run or any seat-level backtest output was seen. Do not tune these to results.
+
+backtests:
+  SE-14_to_SE-15:
+    base: SE-14     # 2018, the election the prediction starts from
+    target: SE-15   # 2021, the election being predicted
+    # Advance guess of the statewide swing by bloc, as a share of valid votes
+    # (target minus base). Must sum to zero.
+    statewide_swing: {BN: 0.0, PH: -0.0777, PN: 0.0777, OTHER: 0.0}
+    # Share of that swing coming from each voter group (used by the ethnic rung).
+    swing_from_groups: {MALAY: 1.0, CHINESE: 0.0, INDIAN: 0.0}
+    reason: >-
+      Mechanical guess from 2018 data only, so hindsight cannot enter. Bersatu left
+      PH in 2020 and stood under PN in 2021. Its candidates won 32,107 votes in 2018,
+      7.77% of all valid votes (15.2% of PH's vote), so that share moves from PH to
+      PN and nothing else is assumed to change. Bersatu is a Malay-based party, so
+      the ethnic rung takes the whole swing from Malay voters. The true 2021 result
+      is never an input (PLAN T6 leakage rule).
+
+seat_noise:
+  sigma: 0.05   # standard deviation of the noise added to each predicted share
+  draws: 2000   # PLAN T6
+  seed: 2026
+  reason: >-
+    PLAN T6 turns point predictions into win probabilities by adding N(0, sigma)
+    noise per seat and bloc, but gives no sigma for the baselines. 0.05 (5 points)
+    is a conventional middle value for how far single seats stray from a statewide
+    swing. T9 estimates its own seat residual SD from the model (floor 0.03).
+
+# Seats scored separately as swing seats (PLAN T7). Codes, never names.
+swing_seats:
+  - N.06  # Rembia
+  - N.07  # Gadek
+  - N.08  # Machap Jaya
+  - N.09  # Durian Tunggal
+  - N.13  # Paya Rumput
+  - N.14  # Kelebang
+  - N.15  # Pengkalan Batu
+  - N.21  # Duyong
+  - N.23  # Telok Mas
+  - N.24  # Bemban
