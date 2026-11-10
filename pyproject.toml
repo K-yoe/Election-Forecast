@@ -13,8 +13,8 @@ dependencies = [
     "pyarrow",
     "pyyaml",
     "scipy",
-    "pymc>=5.16",
-    "arviz",
+    "pymc>=5.16,<6",  # PyMC 6 returns ArviZ 1.x DataTree; plan code needs InferenceData
+    "arviz<1",  # plan T9 code uses the ArviZ 0.x API
     "scikit-learn",
     "statsmodels",
     "matplotlib",
