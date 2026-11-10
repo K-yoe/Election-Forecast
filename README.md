@@ -7,7 +7,7 @@ The full method and task list are in [docs/PLAN.md](docs/PLAN.md). Judgement cal
 ## Status
 
 - [x] Day 1: data foundation (T1 to T4)
-- [ ] Day 2: demographics, baselines, backtest (T5 to T7)
+- [x] Day 2: demographics, baselines, backtest (T5 to T7)
 - [ ] Day 3: Bayesian model and quality gate (T8 to T10)
 - [ ] Day 4: simulation, report, freeze (T11 to T13)
 

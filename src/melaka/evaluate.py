@@ -1,1 +1,136 @@
-"""Brier, log loss, calibration and seat error (T7)."""
+"""Brier, log loss, seat error and share error (T7).
+
+The three array functions follow PLAN T7. `score` and `score_table` apply them
+to forecasts held as DataFrames indexed by dun_code.
+"""
+
+import numpy as np
+import pandas as pd
+
+from melaka import baselines, demographics, ingest, remap
+from melaka.config import load_yaml
+
+
+def brier_multiclass(P, winner_idx):
+    """P: (n_seats, K) win probabilities; winner_idx: (n_seats,) int."""
+    O = np.zeros_like(P)
+    O[np.arange(len(P)), winner_idx] = 1
+    return float(np.mean(np.sum((P - O) ** 2, axis=1)))
+
+
+def log_loss(P, winner_idx, eps=1e-3):
+    p = np.clip(P[np.arange(len(P)), winner_idx], eps, 1)
+    return float(-np.mean(np.log(p)))
+
+
+def seat_error(P, winner_idx, K):
+    expected = P.sum(axis=0)
+    actual = np.bincount(winner_idx, minlength=K)
+    return expected, actual, np.abs(expected - actual)
+
+
+def share_mae(pred: pd.DataFrame, actual: pd.DataFrame) -> float:
+    """Mean absolute error of predicted vote shares, over all seats and blocs."""
+    return float((pred - actual.reindex(index=pred.index, columns=pred.columns)).abs().to_numpy().mean())
+
+
+def score(P: pd.DataFrame, pred: pd.DataFrame, actual: pd.DataFrame, seats: list[str] | None = None) -> dict:
+    """Score win probabilities P and predicted shares against actual shares.
+
+    The winner of a seat is the bloc with the largest actual share.
+    """
+    for name, df in (("P", P), ("pred", pred)):
+        if set(df.index) != set(actual.index):
+            diff = sorted(set(df.index) ^ set(actual.index))
+            raise ValueError(f"{name} and the actual results cover different seats: {diff}")
+    index = sorted(actual.index) if seats is None else list(seats)
+    cols = list(actual.columns)
+    P, pred, actual = P.loc[index, cols], pred.loc[index, cols], actual.loc[index, cols]
+    Pm = P.to_numpy(dtype=float)
+    winner = actual.to_numpy().argmax(axis=1)
+    expected, won, err = seat_error(Pm, winner, len(cols))
+    out = {
+        "n_seats": len(index),
+        "seats_called": int((Pm.argmax(axis=1) == winner).sum()),
+        "brier": brier_multiclass(Pm, winner),
+        "log_loss": log_loss(Pm, winner),
+        "seat_error": float(err.sum()),
+        "share_mae": share_mae(pred, actual),
+    }
+    out.update({f"exp_seats_{k}": float(e) for k, e in zip(cols, expected)})
+    out.update({f"actual_seats_{k}": int(a) for k, a in zip(cols, won)})
+    return out
+
+
+def score_table(models: dict, actual: pd.DataFrame, subsets: dict[str, list[str]] | None = None) -> pd.DataFrame:
+    """One row per model. models: name -> (P, predicted shares).
+
+    Each subset (e.g. swing seats) adds its own columns with the suffix _<name>.
+    """
+    rows = {}
+    for name, (P, pred) in models.items():
+        row = score(P, pred, actual)
+        for label, seats in (subsets or {}).items():
+            sub = score(P, pred, actual, seats=seats)
+            row.update({f"{k}_{label}": v for k, v in sub.items() if not k.startswith(("exp_", "actual_"))})
+        rows[name] = row
+    table = pd.DataFrame.from_dict(rows, orient="index")
+    table.index.name = "model"
+    return table
+
+
+def load_backtest(name: str) -> dict:
+    """Inputs for a backtest named in config/backtest.yaml.
+
+    Predictions may use everything here except `actual`, which is for scoring only.
+    `presence` comes from the target election's nomination list, not its results.
+    """
+    cfg = load_yaml("backtest.yaml")
+    bt = cfg["backtests"][name]
+    ballots, stats = ingest.load_ballots(), ingest.load_stats()
+    valid = stats[stats.election == bt["base"]].set_index("dun_code").votes_valid.sort_index()
+    return {
+        "name": name,
+        "base": remap.bloc_shares(ballots, stats, bt["base"]),
+        "actual": remap.bloc_shares(ballots, stats, bt["target"]),
+        "presence": remap.bloc_presence(ballots, bt["target"]),
+        "W": demographics.electorate_shares(demographics.load_demographics()),
+        "weights": valid,
+        "swing": pd.Series(bt["statewide_swing"], dtype=float),
+        "from_groups": pd.Series(bt["swing_from_groups"], dtype=float),
+        "noise": dict(cfg["seat_noise"]),
+        "swing_seats": list(cfg["swing_seats"]),
+    }
+
+
+def seat_table(models: dict, actual: pd.DataFrame) -> pd.DataFrame:
+    """Long table: one row per model, seat and bloc."""
+    truth = actual.rename_axis(index="dun_code", columns="bloc").stack().rename("actual_share").reset_index()
+    truth["won"] = truth.actual_share == truth.groupby("dun_code").actual_share.transform("max")
+    parts = []
+    for name, (P, pred) in models.items():
+        long = pd.concat(
+            [pred.rename_axis(index="dun_code", columns="bloc").stack().rename("pred_share"),
+             P.rename_axis(index="dun_code", columns="bloc").stack().rename("p_win")], axis=1,
+        ).reset_index()
+        long.insert(0, "model", name)
+        parts.append(long.merge(truth, on=["dun_code", "bloc"], how="left", sort=False))
+    return pd.concat(parts, ignore_index=True)
+
+
+def baseline_backtest(data: dict) -> dict:
+    """Run rungs 0-3 on the inputs from `load_backtest` and score them."""
+    rungs = baselines.run_rungs(data["base"], data["W"], data["weights"], data["swing"],
+                                data["from_groups"], data["presence"])
+    noise = data["noise"]
+    models = {
+        name: (baselines.win_probabilities(pred, noise["sigma"], noise["draws"], noise["seed"],
+                                           data["presence"]), pred)
+        for name, pred in rungs["shares"].items()
+    }
+    return {
+        "table": score_table(models, data["actual"], subsets={"swing": data["swing_seats"]}),
+        "seats": seat_table(models, data["actual"]),
+        "group_support": rungs["group_support"],
+        "group_swing": rungs["group_swing"],
+    }

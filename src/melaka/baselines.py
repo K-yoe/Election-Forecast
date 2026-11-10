@@ -126,3 +126,22 @@ def win_probabilities(shares: pd.DataFrame, sigma: float, draws: int, seed: int,
     lead = noisy.argmax(axis=2)                                   # draws x seats
     wins = (lead[:, :, None] == np.arange(shares.shape[1])).mean(axis=0)
     return pd.DataFrame(wins, index=shares.index, columns=shares.columns)
+
+
+def run_rungs(base: pd.DataFrame, W: pd.DataFrame, weights: pd.Series, swing: pd.Series,
+              from_groups: pd.Series, presence: pd.DataFrame) -> dict:
+    """Predicted shares for rungs 0-3, with blocs that do not stand set to zero.
+
+    Returns {"shares": {rung name: DataFrame}, "group_support": S, "group_swing": delta}.
+    """
+    S = group_support_nnls(W, base)
+    w_bar = statewide(W.loc[base.index], weights)
+    delta = cap_group_swing(group_swing(swing.reindex(base.columns), w_bar, from_groups), S)
+    shares = {
+        "0 previous winner holds": previous_winner_holds(base),
+        "1 uniform swing": uniform_swing(base, swing),
+        "2 proportional swing": proportional_swing(base, swing, weights),
+        "3 ethnic swing": ethnic_swing(base, W, delta),
+    }
+    shares = {name: apply_presence(pred, presence) for name, pred in shares.items()}
+    return {"shares": shares, "group_support": S, "group_swing": delta}
