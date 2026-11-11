@@ -159,3 +159,72 @@ def baseline_backtest(data: dict) -> dict:
         "group_support": rungs["group_support"],
         "group_swing": rungs["group_swing"],
     }
+
+
+def calibration(P, winner_idx, standing=None, bins: int | None = None) -> dict:
+    """Reliability, resolution, uncertainty and ECE of win probabilities (T9).
+
+    This is the measure pre-registered in config/backtest.yaml (gate.calibration) for
+    the T10 tie-break. A cell is one seat and one standing bloc, binned by its
+    predicted win probability; `reliability` is the binned mean squared gap between
+    the forecast and the observed frequency (the Murphy decomposition term), and it is
+    the tie-break. The Brier score decomposes into reliability, resolution and
+    uncertainty (exactly so when the forecasts are constant within a bin), so two rungs
+    within 0.01 of each other can still differ in how the error splits: one may be
+    sharper, the other better calibrated.
+
+    standing: boolean (seats x blocs) mask of the blocs that stood. Absent blocs are
+    structurally 0 and never win, so they add 0 to both reliability and resolution and
+    would only dilute the cell count.
+    """
+    cfg = load_yaml("backtest.yaml")["gate"]["calibration"]
+    bins = int(cfg["bins"] if bins is None else bins)
+    if bins < 1:
+        raise ValueError(f"bins must be at least 1, got {bins}")
+    P = np.asarray(P, dtype=float)
+    winner_idx = np.asarray(winner_idx)
+    if P.ndim != 2:
+        raise ValueError(f"win probabilities must be a 2-D seats x blocs array, got {P.shape}")
+    if len(winner_idx) != len(P):
+        raise ValueError(f"{len(P)} seats of probabilities but {len(winner_idx)} winners")
+    if ((P < 0) | (P > 1)).any():
+        raise ValueError("win probabilities must lie in [0, 1]")
+    if standing is None:
+        mask = np.ones(P.shape, dtype=bool)
+    else:
+        mask = np.asarray(standing, dtype=bool)
+        if mask.shape != P.shape:
+            raise ValueError(f"standing mask must have the same shape as the probabilities: "
+                             f"{mask.shape} vs {P.shape}")
+    observed = np.zeros(P.shape, dtype=bool)
+    observed[np.arange(len(P)), winner_idx] = True
+
+    p, o = P[mask], observed[mask]
+    n = p.size
+    if n == 0:
+        raise ValueError("no cells to score")
+    o_bar = float(o.mean())
+    edges = np.linspace(0.0, 1.0, bins + 1)
+    which = np.clip(np.digitize(p, edges[1:-1]), 0, bins - 1)
+
+    reliability = resolution = ece = 0.0
+    for b in range(bins):
+        sel = which == b
+        n_b = int(sel.sum())
+        if n_b == 0:
+            continue
+        p_bar, o_b = float(p[sel].mean()), float(o[sel].mean())
+        reliability += n_b * (p_bar - o_b) ** 2
+        resolution += n_b * (o_b - o_bar) ** 2
+        ece += n_b * abs(p_bar - o_b)
+    return {
+        # All terms are on the per-cell scale: reliability - resolution + uncertainty
+        # equals the mean squared error per cell, exactly. Two rungs share the same
+        # cells, so their reliabilities are directly comparable.
+        "reliability": reliability / n,
+        "resolution": resolution / n,
+        "uncertainty": o_bar * (1 - o_bar),
+        "expected_calibration_error": ece / n,
+        "n_cells": int(n),
+        "bins": bins,
+    }
