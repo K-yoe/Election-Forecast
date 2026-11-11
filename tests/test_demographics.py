@@ -192,3 +192,49 @@ def test_real_file_keeps_the_hand_entered_roll_figures(demo):
     assert roll.loc[["N.14", "N.15", "N.16"], "pct_malay"].tolist() == [69.0, 65.0, 42.4]
     assert roll.loc["N.16", "pct_chinese"] == 47.6
     assert (roll.loc[["N.14", "N.15", "N.16"], "notes"].str.len() > 0).all()
+
+
+# ---------- review follow-ups: silent data-integrity failures ----------
+
+def test_electorate_shares_rejects_a_group_with_no_mapped_column():
+    demo = demographics.load_demographics()
+    cfg = {"order": ["MALAY", "CHINESE", "INDIAN"],
+           "from_columns": {"pct_malay": "MALAY", "pct_chinese": "CHINESE"},
+           "dropped_columns": ["pct_other", "pct_indian"]}
+    with pytest.raises(ValueError, match="INDIAN"):
+        demographics.electorate_shares(demo, cfg)
+
+
+def test_electorate_shares_rejects_a_seat_with_no_positive_group_total():
+    demo = demographics.load_demographics().copy()
+    seat = demo.loc[demo.index[0], "dun_code"]
+    demo.loc[demo.index[0], ["pct_malay", "pct_chinese", "pct_indian"]] = 0.0
+    demo.loc[demo.index[0], "pct_other"] = 100.0
+    with pytest.raises(ValueError, match=seat):
+        demographics.electorate_shares(demo)
+
+
+def test_is_roll_rejects_an_unreadable_flag(tmp_path):
+    demo = demographics.load_demographics()
+    demo["is_roll"] = demo["is_roll"].astype(object)
+    demo.loc[demo.index[0], "is_roll"] = "maybe"
+    path = tmp_path / "demographics.csv"
+    demo.to_csv(path, index=False)
+    with pytest.raises(ValueError, match="is_roll"):
+        demographics.load_demographics(path)
+
+
+def test_is_roll_reads_exactly_the_three_roll_seats():
+    demo = demographics.load_demographics()
+    assert set(demo.loc[demo.is_roll, "dun_code"]) == {"N.14", "N.15", "N.16"}
+    assert int(demo.is_roll.sum()) == 3
+
+
+def test_load_demographics_names_the_seat_for_a_hand_typed_percentage(tmp_path):
+    demo = demographics.load_demographics()
+    demo["pct_malay"] = demo["pct_malay"].astype(object)
+    demo.loc[demo.index[0], "pct_malay"] = "69%"
+    path = tmp_path / "demographics.csv"
+    demo.to_csv(path, index=False)
+    with pytest.raises(ValueError, match=demo.loc[demo.index[0], "dun_code"]):
+        demographics.load_demographics(path)

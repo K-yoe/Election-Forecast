@@ -5,6 +5,7 @@ Grouping rule and validation thresholds come from config/demographics.yaml.
 
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from melaka.config import load_yaml
@@ -48,7 +49,10 @@ def load_demographics(path: Path = DEMOGRAPHICS, expected_codes: list[str] | Non
     if absent or extra:
         raise ValueError(f"seat codes do not match: missing {absent}, unexpected {extra}")
 
-    pct = demo[PCT_COLUMNS]
+    # A hand-typed percentage such as "69%" must name its seat, not raise a bare
+    # pandas TypeError from the comparison below.
+    pct = demo[PCT_COLUMNS].apply(pd.to_numeric, errors="coerce")
+    demo[PCT_COLUMNS] = pct
     bad = demo.dun_code[pct.isna().any(axis=1) | (pct < 0).any(axis=1)].tolist()
     if bad:
         raise ValueError(f"missing or negative percentages in {bad}")
@@ -56,8 +60,37 @@ def load_demographics(path: Path = DEMOGRAPHICS, expected_codes: list[str] | Non
     if off:
         raise ValueError(f"percentages do not sum to 100 +/- {cfg['row_sum_tolerance']} in {off}")
 
-    demo["is_roll"] = demo.is_roll.astype(bool)
+    demo["is_roll"] = [_read_flag(value, seat)
+                       for value, seat in zip(demo.is_roll, demo.dun_code)]
+    blank_source = demo.dun_code[demo.source.isna() | (demo.source.astype(str).str.strip() == "")].tolist()
+    if blank_source:
+        raise ValueError(f"source is missing for seats {blank_source}; every row must say where "
+                         f"its figures came from")
+    if pd.to_numeric(demo.as_of, errors="coerce").isna().any():
+        bad_as_of = demo.dun_code[pd.to_numeric(demo.as_of, errors="coerce").isna()].tolist()
+        raise ValueError(f"as_of must be a year for seats {bad_as_of}")
     return demo.sort_values("dun_code").reset_index(drop=True)
+
+
+FLAG_TRUE = frozenset({"true", "t", "yes", "y", "1"})
+FLAG_FALSE = frozenset({"false", "f", "no", "n", "0"})
+
+
+def _read_flag(value, seat) -> bool:
+    """Read is_roll strictly: a blank or unrecognised cell is an error, not True.
+
+    is_roll is the only machine-readable record of whether a seat's figures are a
+    voter roll or a census proxy, and a blank cell silently claiming the better
+    provenance would mislabel census data in any later write-up.
+    """
+    if isinstance(value, (bool, np.bool_)):
+        return bool(value)
+    text = str(value).strip().lower()
+    if text in FLAG_TRUE:
+        return True
+    if text in FLAG_FALSE:
+        return False
+    raise ValueError(f"is_roll must be true or false; got {value!r} in seat {seat}")
 
 
 def electorate_shares(demo: pd.DataFrame, groups_cfg: dict | None = None) -> pd.DataFrame:
@@ -70,9 +103,21 @@ def electorate_shares(demo: pd.DataFrame, groups_cfg: dict | None = None) -> pd.
     unhandled = set(PCT_COLUMNS) - set(mapping) - set(cfg.get("dropped_columns", []))
     if unhandled:
         raise ValueError(f"percentage columns neither mapped nor dropped: {sorted(unhandled)}")
-    pct = demo.set_index("dun_code")[list(mapping)].astype(float)
+    unserved = [group for group in order if group not in set(mapping.values())]
+    if unserved:
+        raise ValueError(f"groups.order lists {unserved} with no column in groups.from_columns; "
+                         f"add them there or drop them from order")
+    pct = demo.set_index("dun_code")[list(mapping)].apply(pd.to_numeric, errors="coerce")
+    if pct.isna().any().any():
+        bad = pct.index[pct.isna().any(axis=1)].tolist()
+        raise ValueError(f"non-numeric percentage in seats {bad}")
     W = pct.T.groupby(pd.Series(mapping)).sum().T.reindex(columns=order)
-    W = W.div(W.sum(axis=1), axis=0).sort_index()
+    totals = W.sum(axis=1)
+    empty = totals.index[(totals <= 0) | totals.isna()].tolist()
+    if empty:
+        raise ValueError(f"seats {empty} have no positive group share; check the percentages "
+                         f"in data/raw/demographics_manual.csv")
+    W = W.div(totals, axis=0).sort_index()
     W.columns.name = None
     return W
 
