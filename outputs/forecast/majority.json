@@ -1,0 +1,14 @@
+{
+  "P_MUAFAKAT>=15": 0.9954,
+  "P_PH>=15": 0.0016,
+  "P_PH+BERSATU>=15": 0.0031,
+  "P_no_camp>=15": 0.003,
+  "expected_seats": {
+    "MUAFAKAT": 23.0997,
+    "PH": 4.558,
+    "BERSATU": 0.3376,
+    "BERSAMA": 0.0029,
+    "OTHER": 0.0018
+  },
+  "n_seats": 28
+}

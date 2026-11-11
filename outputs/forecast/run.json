@@ -1,0 +1,17 @@
+{
+  "draws": 10000,
+  "seed": 2026,
+  "sigma_seat": 0.060611753048487475,
+  "mixture_weights": {
+    "base": 0.25,
+    "consolidation": 0.25,
+    "weak_transfer": 0.25,
+    "abstention": 0.25
+  },
+  "scenarios": [
+    "abstention",
+    "base",
+    "consolidation",
+    "weak_transfer"
+  ]
+}

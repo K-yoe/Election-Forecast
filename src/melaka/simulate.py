@@ -15,6 +15,10 @@ are still to come in T11; they are not needed for the gate.
 import numpy as np
 import pandas as pd
 
+from melaka import remap
+from melaka.config import load_yaml
+from melaka.demographics import GROUPS
+from melaka.lineup import CAMPS
 from melaka.remap import BLOCS
 
 EPS = 1e-6
@@ -179,3 +183,303 @@ def win_fractions(shares, index=None, blocs=BLOCS) -> pd.DataFrame:
     wins = (lead[:, :, None] == np.arange(values.shape[2])).mean(axis=0)
     return pd.DataFrame(wins, index=index, columns=list(blocs))
 
+
+# ---------------------------------------------------------------------------
+# T11: the forecast simulator
+# ---------------------------------------------------------------------------
+
+SCENARIOS_CFG = "scenarios.yaml"
+SCENARIO_KEYS = (
+    "lambda", "transfer_umno_to_pn", "delta_malay", "delta_chinese", "delta_indian",
+    "delta_bersatu_malay", "turnout_chinese", "turnout_indian", "bersama_share",
+    "bersama_from_ph",
+)
+
+
+def scenario_config(scenarios_cfg: dict | None = None) -> dict:
+    """Parsed config/scenarios.yaml, validated. Never hard-code a scenario in code."""
+    cfg = scenarios_cfg if scenarios_cfg is not None else load_yaml(SCENARIOS_CFG)
+    camps = list(cfg["camps"])
+    if camps != list(CAMPS):
+        raise ValueError(f"scenarios camps must be {list(CAMPS)}, got {camps}")
+    weights = cfg["mixture_weights"]
+    unknown = set(weights) ^ set(cfg["scenarios"])
+    if unknown:
+        raise ValueError(f"mixture_weights and scenarios disagree about {sorted(unknown)}")
+    if abs(sum(float(w) for w in weights.values()) - 1.0) > 1e-9:
+        raise ValueError(f"mixture weights must sum to 1, got {sum(weights.values())}")
+    for name, scenario in cfg["scenarios"].items():
+        missing = [k for k in SCENARIO_KEYS if k not in scenario]
+        if missing:
+            raise ValueError(f"scenario {name} is missing {missing}")
+        if scenario["transfer_umno_to_pn"].get("dist") is None:
+            raise ValueError(f"scenario {name} transfer_umno_to_pn has no distribution")
+    for absent, rule in cfg["transfers"].items():
+        if absent == "reason" or rule == "proportional":
+            continue
+        unknown_camps = set(rule) - set(camps) - {"abstain"}
+        if unknown_camps:
+            raise ValueError(f"transfer rule for absent {absent} names unknown camps "
+                             f"{sorted(unknown_camps)}")
+    return cfg
+
+
+def _sample(spec: dict, rng, size: int) -> np.ndarray:
+    dist = spec.get("dist")
+    if dist == "beta":
+        return rng.beta(float(spec["a"]), float(spec["b"]), size)
+    if dist == "studentt":
+        return float(spec["mu"]) + float(spec["sigma"]) * rng.standard_t(int(spec["nu"]), size)
+    raise ValueError(f"unsupported distribution {dist!r} in config/scenarios.yaml")
+
+
+def draw_scenario_params(scenario: dict, draws: int, rng) -> dict:
+    """Every scenario parameter for `draws` draws (PLAN T11 step 3)."""
+    camps = list(CAMPS)
+    groups = list(GROUPS)
+    lam = _sample(scenario["lambda"], rng, draws)
+    if (lam < 0).any() or (lam > 1).any():
+        raise ValueError("lambda draws must lie in [0, 1]; check the beta parameters")
+    delta = np.zeros((draws, len(groups), len(camps)))
+    for gi, group in enumerate(groups):
+        delta[:, gi, camps.index("MUAFAKAT")] = _sample(scenario[f"delta_{group.lower()}"], rng, draws)
+    delta[:, groups.index("MALAY"), camps.index("BERSATU")] = _sample(
+        scenario["delta_bersatu_malay"], rng, draws)
+    turnout = np.ones((draws, len(groups)))
+    turnout[:, groups.index("CHINESE")] = _sample(scenario["turnout_chinese"], rng, draws)
+    turnout[:, groups.index("INDIAN")] = _sample(scenario["turnout_indian"], rng, draws)
+    return {
+        "lambda": lam,
+        "delta": delta,
+        "turnout": turnout,
+        "transfer_umno_to_pn": _sample(scenario["transfer_umno_to_pn"], rng, draws),
+        "bersama_share": _sample(scenario["bersama_share"], rng, draws),
+        "bersama_from_ph": _sample(scenario["bersama_from_ph"], rng, draws),
+    }
+
+
+def swing_camps(base, delta) -> np.ndarray:
+    """softmax(log(base) + delta) per group (PLAN T11 step 4), PH as the reference."""
+    base = np.asarray(base, dtype=float)
+    delta = np.asarray(delta, dtype=float)
+    ref = list(CAMPS).index("PH")
+    if np.any(delta[..., ref] != 0):
+        raise ValueError("the group swing must leave the reference camp PH at zero")
+    if base.shape != delta.shape:
+        raise ValueError(f"base and delta must match, got {base.shape} and {delta.shape}")
+    logits = np.log(np.where(base > 0, base, EPS)) + delta
+    logits -= logits.max(axis=-1, keepdims=True)
+    weights = np.exp(logits)
+    return weights / weights.sum(axis=-1, keepdims=True)
+
+
+def transfer_absent(share, presence, rules: dict) -> np.ndarray:
+    """Hand an absent camp's share on per config/scenarios.yaml `transfers` (step 7)."""
+    share = np.array(share, dtype=float, copy=True)
+    standing = np.asarray(presence, dtype=bool)
+    camps = list(CAMPS)
+    for absent in ("BERSATU", "PH"):
+        rule = rules.get(absent)
+        if rule is None or rule == "proportional":
+            continue
+        ai = camps.index(absent)
+        gone = ~standing[:, ai]
+        if not gone.any():
+            continue
+        moved = share[gone, ai].copy()
+        for target, fraction in rule.items():
+            if target == "abstain":
+                continue
+            share[gone, camps.index(target)] += moved * float(fraction)
+        share[gone, ai] = 0.0
+    if rules.get("OTHER") == "proportional":
+        oi = camps.index("OTHER")
+        gone = ~standing[:, oi]
+        if gone.any():
+            moved = share[gone, oi].copy()
+            spread = share[gone].copy()
+            spread[:, oi] = 0.0
+            total = spread.sum(axis=1)
+            scale = np.where(total > 0, moved / np.where(total > 0, total, 1.0), 0.0)
+            share[gone] = spread * (1.0 + scale[:, None])
+            share[gone, oi] = 0.0
+    return share
+
+
+def bersama_layer(share, presence, bersama_share: float, bersama_from_ph: float) -> np.ndarray:
+    """BERSAMA as its own layer: d*b from PH, the rest proportionally (PLAN step 8)."""
+    share = np.array(share, dtype=float, copy=True)
+    standing = np.asarray(presence, dtype=bool)
+    camps = list(CAMPS)
+    bi, phi = camps.index("BERSAMA"), camps.index("PH")
+    rows = np.where(standing[:, bi])[0]
+    if len(rows) == 0 or bersama_share <= 0:
+        return share
+    b = float(bersama_share)
+    take = np.minimum(b * float(bersama_from_ph), share[rows, phi])
+    share[rows, phi] -= take
+    rest = b - take
+    others = [k for k in range(len(camps)) if k not in (bi, phi)]
+    spread = share[np.ix_(rows, others)]
+    total = spread.sum(axis=1)
+    fraction = np.where(total > 0, rest / np.where(total > 0, total, 1.0), 0.0)
+    share[np.ix_(rows, others)] = spread * (1.0 - fraction[:, None])
+    share[rows, bi] += b
+    return share
+
+
+def seat_shares(S, params, i, W, presence, y21, boost_seats, sigma, rng) -> np.ndarray:
+    """One draw's seats x camps shares (PLAN T11 steps 4-9)."""
+    camps = list(CAMPS)
+    lam = float(params["lambda"][i])
+    base = remap.remap_to_2026(S, lam)
+    new = swing_camps(base, params["delta"][i])
+    W = np.asarray(W, dtype=float)
+    weight = W * params["turnout"][i][None, :]
+    pred21 = W @ base
+    pred26 = weight @ new / weight.sum(axis=1, keepdims=True)
+    share = remap.remap_to_2026(np.asarray(y21, dtype=float), lam) + (pred26 - pred21)
+    share = share + sigma * rng.standard_normal(share.shape)
+    if len(boost_seats):
+        share[np.asarray(boost_seats), camps.index("MUAFAKAT")] *= float(
+            params["transfer_umno_to_pn"][i])
+    share = transfer_absent(share, presence, scenario_config()["transfers"])
+    share = bersama_layer(share, presence, float(params["bersama_share"][i]),
+                          float(params["bersama_from_ph"][i]))
+    share = np.where(np.asarray(presence, dtype=bool), share, 0.0)
+    share = np.clip(share, 0.0, None)
+    total = share.sum(axis=1, keepdims=True)
+    if (total <= 0).any():
+        raise ValueError("a seat's shares collapsed to zero; check the transfers")
+    return share / total
+
+
+def seat_win_probabilities(shares) -> np.ndarray:
+    """(seats, camps) share of draws in which each camp wins the seat."""
+    shares = np.asarray(shares, dtype=float)
+    lead = shares.argmax(axis=2)
+    return (lead[:, :, None] == np.arange(shares.shape[2])).mean(axis=0)
+
+
+def seat_counts(shares) -> np.ndarray:
+    """(draws, camps) how many seats each camp wins in each draw."""
+    shares = np.asarray(shares, dtype=float)
+    lead = shares.argmax(axis=2)
+    return (lead[:, :, None] == np.arange(shares.shape[2])).astype(np.int64).sum(axis=1)
+
+
+def majority_probabilities(counts, line: int = 15) -> dict:
+    """PLAN T11 output: the chance each camp, or the PH+BERSATU pair, reaches 15 seats."""
+    camps = list(CAMPS)
+    counts = np.asarray(counts)
+    totals = counts.sum(axis=1)
+    if len(set(totals.tolist())) != 1:
+        raise ValueError("every draw must allocate the same number of seats")
+    muafakat, ph, bersatu = (counts[:, camps.index(c)] for c in ("MUAFAKAT", "PH", "BERSATU"))
+    return {
+        "P_MUAFAKAT>=15": float((muafakat >= line).mean()),
+        "P_PH>=15": float((ph >= line).mean()),
+        "P_PH+BERSATU>=15": float(((ph + bersatu) >= line).mean()),
+        "P_no_camp>=15": float((counts.max(axis=1) < line).mean()),
+        "expected_seats": {c: float(counts[:, i].mean()) for i, c in enumerate(camps)},
+        "n_seats": int(totals[0]),
+    }
+
+
+def simulate_forecast(S_draws, W, presence, y21, boost_seats, sigma, draws: int = 10000,
+                      seed: int = 2026, scenarios_cfg: dict | None = None) -> dict:
+    """The T11 simulation: per-scenario results and the mixture over all draws.
+
+    S_draws: posterior draws of group support, (n, groups, blocs).
+    W, presence, y21: seats x groups, seats x camps, seats x blocs (2021 shares).
+    boost_seats: seat positions where the MUAFAKAT share is multiplied by
+    transfer_umno_to_pn (the PAS/Wawasan/Gerakan seats).
+    """
+    cfg = scenario_config(scenarios_cfg)
+    camps = list(CAMPS)
+    rng = np.random.default_rng(seed)
+    S_draws = np.asarray(S_draws, dtype=float)
+    if S_draws.ndim != 3 or S_draws.shape[1:] != (len(GROUPS), len(BLOCS)):
+        raise ValueError(f"S_draws must be posterior x groups x blocs, got {S_draws.shape}")
+    seats = list(presence.index) if hasattr(presence, "index") else None
+    presence = np.asarray(presence, dtype=bool)
+    n_seats = W.shape[0]
+    if presence.shape != (n_seats, len(camps)):
+        raise ValueError(f"presence must be {n_seats} x {len(camps)}, got {presence.shape}")
+
+    names = [n for n in cfg["scenarios"] if float(cfg["mixture_weights"][n]) > 0]
+    weights = np.array([float(cfg["mixture_weights"][n]) for n in names])
+    counts = np.floor(weights * draws).astype(int)
+    counts[0] += draws - int(counts.sum())
+
+    if seats is None:
+        seats = [f"seat{i}" for i in range(n_seats)]
+    all_shares = np.empty((draws, n_seats, len(camps)))
+    per_scenario, position = {}, 0
+    for name, n in zip(names, counts):
+        params = draw_scenario_params(cfg["scenarios"][name], n, rng)
+        picked = (rng.integers(0, len(S_draws), size=n) if len(S_draws) > 1
+                  else np.zeros(n, dtype=int))
+        block = np.empty((n, n_seats, len(camps)))
+        for d in range(n):
+            block[d] = seat_shares(S_draws[picked[d]], params, d, W, presence, y21,
+                                   boost_seats, sigma, rng)
+        all_shares[position:position + n] = block
+        position += n
+        counts_scenario = seat_counts(block)
+        per_scenario[name] = {
+            "draws": int(n),
+            "P_win": pd.DataFrame(seat_win_probabilities(block), index=seats, columns=camps),
+            "majority": majority_probabilities(counts_scenario),
+            "share_median": pd.DataFrame(np.median(block, axis=0), index=seats, columns=camps),
+        }
+
+    mixture_counts = seat_counts(all_shares)
+    return {
+        "camps": camps,
+        "draws": int(draws),
+        "seed": int(seed),
+        "P_win": pd.DataFrame(seat_win_probabilities(all_shares), index=seats, columns=camps),
+        "share_median": pd.DataFrame(np.median(all_shares, axis=0), index=seats, columns=camps),
+        "share_p10": pd.DataFrame(np.percentile(all_shares, 10, axis=0), index=seats, columns=camps),
+        "share_p90": pd.DataFrame(np.percentile(all_shares, 90, axis=0), index=seats, columns=camps),
+        "counts": mixture_counts,
+        "majority": majority_probabilities(mixture_counts),
+        "per_scenario": per_scenario,
+        "shares": all_shares,
+    }
+
+def run_fixed(params: dict, S_draws, W, presence, y21, boost_seats, sigma,
+              draws: int, seed: int) -> dict:
+    """Run the forecast with one fixed parameter set (no mixture, no scenario draws).
+
+    Used by the T12 tornado chart, which holds every parameter at its median and
+    varies one at a time.
+    """
+    rng = np.random.default_rng(seed)
+    presence_arr = np.asarray(presence, dtype=bool)
+    seats = list(presence.index) if hasattr(presence, "index") else [
+        f"seat{i}" for i in range(W.shape[0])]
+    S_draws = np.asarray(S_draws, dtype=float)
+    picked = (rng.integers(0, len(S_draws), size=draws) if len(S_draws) > 1
+              else np.zeros(draws, dtype=int))
+    block = np.empty((draws, W.shape[0], len(CAMPS)))
+    for d in range(draws):
+        single = {}
+        for key, value in params.items():
+            if isinstance(value, np.ndarray) and len(value) > 1:
+                single[key] = value[d:d + 1]
+            elif isinstance(value, np.ndarray):
+                single[key] = value
+            else:
+                single[key] = value
+        block[d] = seat_shares(S_draws[picked[d]], single, 0, W, presence_arr, y21,
+                               boost_seats, sigma, rng)
+    counts = seat_counts(block)
+    return {
+        "counts": counts,
+        "majority": majority_probabilities(counts),
+        "P_win": pd.DataFrame(seat_win_probabilities(block), index=seats, columns=list(CAMPS)),
+        "share_median": pd.DataFrame(np.median(block, axis=0), index=seats, columns=list(CAMPS)),
+        "shares": block,
+    }

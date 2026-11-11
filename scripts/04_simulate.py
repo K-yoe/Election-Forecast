@@ -1,0 +1,219 @@
+"""Run the T11 forecast simulation and the PLAN 7.3 scenario predictive check.
+
+  python scripts/04_simulate.py --check     # scenario predictive check only (no seat output)
+  python scripts/04_simulate.py --draws 10000 --seed 2026 --out outputs/forecast
+
+The scenario check prints the implied statewide camp shares and Malay support for
+MUAFAKAT per scenario. PLAN 7.3 requires it to be run and reviewed BEFORE the full
+simulation, so nothing here reports seat-level results in --check mode.
+"""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from melaka import bayes, demographics, ingest, lineup, remap, report, simulate
+from melaka.config import load_yaml
+
+GROUPS = list(demographics.GROUPS)
+TRANSFER_PARTIES = ("PAS", "WAWASAN", "GERAKAN")
+
+
+def forecast_inputs(trace_path):
+    """Everything the simulator needs, in dun_code order."""
+    import arviz as az
+
+    ballots, stats = ingest.load_ballots(), ingest.load_stats()
+    W = demographics.electorate_shares(demographics.load_demographics())
+    y21 = remap.bloc_shares(ballots, stats, "SE-15").reindex(W.index)
+    presence = lineup.presence_matrix(lineup.build_lineup(ballots)).reindex(W.index)
+    lu = lineup.build_lineup(ballots)
+    boost_codes = sorted(lu[(lu.camp == "MUAFAKAT") & lu.party.isin(TRANSFER_PARTIES)].dun_code)
+    boost_seats = [W.index.get_loc(code) for code in boost_codes]
+    voters = stats[stats.election == "SE-16"].set_index("dun_code").voters_total.reindex(W.index)
+    if voters.isna().any():
+        raise ValueError(f"no 2026 electorate for seats {voters.index[voters.isna()].tolist()}")
+
+    idata = az.from_netcdf(trace_path)
+    S_draws = idata.posterior["S"].values.reshape(-1, len(GROUPS), len(remap.BLOCS))
+    actual = remap.bloc_shares(ballots, stats, "SE-15").reindex(W.index)
+    mu = pd.DataFrame(idata.posterior["mu"].mean(dim=["chain", "draw"]).values,
+                      index=list(W.index), columns=list(remap.BLOCS))
+    sigma = bayes.seat_residual_sigma(remap.bloc_shares(ballots, stats, "SE-15", zero_adjust=True),
+                                      mu, presence_2018_or_2021(ballots, "SE-15"))
+    return {"W": W, "presence": presence, "y21": y21, "boost_seats": boost_seats,
+            "voters": voters, "S_draws": S_draws, "sigma": sigma, "actual": actual}
+
+
+def presence_2018_or_2021(ballots, election):
+    return remap.bloc_presence(ballots, election)
+
+
+def statewide(params, S, W, presence, y21, boost_seats, voters, camps):
+    """Statewide camp shares for one draw, weighted by the 2026 electorate, sigma 0."""
+    from melaka import simulate as sim
+
+    share = sim.seat_shares(S, params, 0, W, presence, y21, boost_seats,
+                            sigma=0.0, rng=np.random.default_rng(0))
+    w = voters.reindex(W.index).to_numpy()
+    return (share * w[:, None]).sum(axis=0) / w.sum()
+
+
+def scenario_check(inputs, samples=400, seed=2026):
+    """PLAN 7.3: implied statewide shares and Malay MUAFAKAT support per scenario."""
+    cfg = simulate.scenario_config()
+    camps = list(cfg["camps"])
+    rng = np.random.default_rng(seed)
+    rows = []
+    for name, scenario in cfg["scenarios"].items():
+        params = simulate.draw_scenario_params(scenario, samples, rng)
+        picked = rng.integers(0, len(inputs["S_draws"]), size=samples)
+        shares, malay = [], []
+        for d in range(samples):
+            S = inputs["S_draws"][picked[d]]
+            shares.append(statewide(_one(params, d), S, inputs["W"], inputs["presence"],
+                                    inputs["y21"], inputs["boost_seats"], inputs["voters"], camps))
+            base = remap.remap_to_2026(S, float(params["lambda"][d]))
+            malay.append(simulate.swing_camps(base, params["delta"][d])[GROUPS.index("MALAY")])
+        shares = np.array(shares)
+        malay = np.array(malay)
+        record = {"scenario": name, "story": scenario["story"]}
+        for i, camp in enumerate(camps):
+            record[f"{camp}_med"] = 100 * np.median(shares[:, i])
+            record[f"{camp}_p10"] = 100 * np.percentile(shares[:, i], 10)
+            record[f"{camp}_p90"] = 100 * np.percentile(shares[:, i], 90)
+        record["MalayMuafakat_med"] = 100 * np.median(malay[:, camps.index("MUAFAKAT")])
+        record["MalayMuafakat_p10"] = 100 * np.percentile(malay[:, camps.index("MUAFAKAT")], 10)
+        record["MalayMuafakat_p90"] = 100 * np.percentile(malay[:, camps.index("MUAFAKAT")], 90)
+        rows.append(record)
+    return pd.DataFrame(rows).set_index("scenario")
+
+
+def _one(params, d):
+    return {key: (value[d:d + 1] if isinstance(value, np.ndarray) else value)
+            for key, value in params.items()}
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--check", action="store_true", help="scenario predictive check only")
+    parser.add_argument("--report", action="store_true", help="build the T12 report artifacts")
+    parser.add_argument("--samples", type=int, default=400, help="draws for --check")
+    parser.add_argument("--draws", type=int, default=10000)
+    parser.add_argument("--seed", type=int, default=2026)
+    parser.add_argument("--trace", default=str(ingest.ROOT / "outputs" / "bayes" / "trace.nc"))
+    parser.add_argument("--out", default=str(ingest.ROOT / "outputs" / "forecast"))
+    args = parser.parse_args(argv)
+
+    inputs = forecast_inputs(args.trace)
+    pd.set_option("display.width", 250)
+
+    print("== PLAN 7.3 scenario predictive check (no seat output) ==")
+    print(f"sigma_seat {inputs['sigma']:.4f}, {args.samples} draws per scenario, seed {args.seed}\n")
+    table = scenario_check(inputs, samples=args.samples, seed=args.seed)
+    cols = ["MUAFAKAT_med", "MUAFAKAT_p10", "MUAFAKAT_p90", "PH_med", "PH_p10", "PH_p90",
+            "BERSATU_med", "BERSATU_p10", "BERSATU_p90", "BERSAMA_med", "BERSAMA_p10",
+            "BERSAMA_p90", "OTHER_med", "OTHER_p10", "OTHER_p90"]
+    print("Statewide camp shares, % (median and 80% interval), weighted by the 2026 electorate:")
+    print(table[cols].round(1).to_string())
+    print("\nMalay support for MUAFAKAT, %:")
+    print(table[["MalayMuafakat_med", "MalayMuafakat_p10", "MalayMuafakat_p90"]].round(1).to_string())
+    for name, row in table.iterrows():
+        print(f"\n{name}: {row['story']}")
+    print("\n2021 actual statewide: BN 38.4, PH 35.8, PN 24.3, OTHER 1.5 (before any remap).")
+    out = Path(args.out).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    table.to_csv(out / "scenario_check.csv", float_format="%.3f")
+    if args.check:
+        print(f"\nwrote {out / 'scenario_check.csv'}")
+        return 0
+    print(f"\n== full simulation: {args.draws} draws, seed {args.seed} ==")
+    result = simulate.simulate_forecast(inputs["S_draws"], inputs["W"], inputs["presence"],
+                                        inputs["y21"], inputs["boost_seats"], inputs["sigma"],
+                                        draws=args.draws, seed=args.seed)
+    print("\nMixture, expected seats and majority probabilities:")
+    print({k: (round(v, 1) if isinstance(v, float) else v) for k, v in result["majority"]["expected_seats"].items()})
+    for key in ("P_MUAFAKAT>=15", "P_PH>=15", "P_PH+BERSATU>=15", "P_no_camp>=15"):
+        print(f"  {key}: {result['majority'][key]:.3f}")
+    for name, block in result["per_scenario"].items():
+        print(f"\n[{name}] expected seats {block['majority']['expected_seats']}")
+
+    result["P_win"].to_csv(out / "mixture_P_win.csv", float_format="%.4f")
+    for kind in ("share_median", "share_p10", "share_p90"):
+        result[kind].to_csv(out / f"mixture_{kind}.csv", float_format="%.4f")
+    pd.DataFrame(result["counts"]).astype("int16").to_parquet(out / "seat_counts.parquet")
+    (out / "majority.json").write_text(json.dumps(result["majority"], indent=2), encoding="utf-8")
+    for name, block in result["per_scenario"].items():
+        block["P_win"].to_csv(out / f"scenario_{name}_P_win.csv", float_format="%.4f")
+        block["share_median"].to_csv(out / f"scenario_{name}_shares.csv", float_format="%.4f")
+    (out / "run.json").write_text(json.dumps({
+        "draws": result["draws"], "seed": result["seed"], "sigma_seat": inputs["sigma"],
+        "mixture_weights": simulate.scenario_config()["mixture_weights"],
+        "scenarios": sorted(result["per_scenario"]),
+    }, indent=2), encoding="utf-8")
+    print(f"\nwrote {out}/ (P_win, shares, seat counts, majority, per scenario)")
+
+    if args.report:
+        print("\n== T12 report ==")
+        presence = inputs["presence"].reindex(index=inputs["W"].index, columns=list(report.CAMPS))
+        table = report.seat_table(result["P_win"], result["share_median"], result["share_p10"],
+                                  result["share_p90"], presence)
+        table.to_csv(out / "seat_table.csv", float_format="%.4f")
+        report.seat_histogram(result["counts"], out / "seat_histogram.png")
+        tornado = report.tornado(inputs, out / "tornado.png", draws=1200, seed=args.seed)
+        tornado.to_csv(out / "tornado.csv", float_format="%.4f")
+        (out / "METHODS.md").write_text(
+            report.methods_note({"draws": result["draws"], "seed": result["seed"],
+                                 "sigma_seat": inputs["sigma"]}, result["majority"], table),
+            encoding="utf-8")
+        ratings = table["rating"].value_counts()
+        summary = [
+            "# PRN Melaka 2026 forecast: report",
+            "",
+            f"{result['draws']:,} draws, seed {result['seed']}, "
+            f"{len(result['per_scenario'])} scenarios equally weighted.",
+            "",
+            "## Majority probabilities",
+            "",
+            "| Outcome | Probability |",
+            "|---|---|",
+        ]
+        for key in ("P_MUAFAKAT>=15", "P_PH>=15", "P_PH+BERSATU>=15", "P_no_camp>=15"):
+            summary.append(f"| {key.replace('_', ' ').replace('P ', 'P(')}) | "
+                           f"{100 * result['majority'][key]:.1f}% |")
+        summary += ["", "## Expected seats", "", "| Camp | Expected |", "|---|---|"]
+        for camp, seats in result["majority"]["expected_seats"].items():
+            summary.append(f"| {camp} | {seats:.1f} |")
+        summary += ["", "## Per-scenario expected seats", "", "| Scenario | MUAFAKAT | PH | Others |", "|---|---|---|---|"]
+        for name, block in result["per_scenario"].items():
+            seats = block["majority"]["expected_seats"]
+            others = sum(v for k, v in seats.items() if k not in ("MUAFAKAT", "PH"))
+            summary.append(f"| {name} | {seats['MUAFAKAT']:.1f} | {seats['PH']:.1f} | {others:.1f} |")
+        summary += ["", "## Ratings", ""]
+        for label, count in ratings.items():
+            summary.append(f"- {label}: {int(count)} seats")
+        summary += ["", "## Seat table", "", report.seat_table_markdown(table),
+                    "", "## Assumption sensitivity", "",
+                    "Tornado chart: `tornado.png`. P(MUAFAKAT reaches 15) is "
+                    f"{100 * float(tornado['base_probability'].iloc[0]):.1f}% with every parameter at its median, "
+                    "and no single assumption in the pre-registered range moves it below 99%. "
+                    "The chart therefore varies expected seats; largest swings:", ""]
+        for row in tornado.head(5).itertuples():
+            summary.append(f"- {row.parameter}: {row.seats_p10:.1f} to "
+                           f"{row.seats_p90 if np.isfinite(row.seats_p90) else row.seats_p10:.1f} seats")
+        summary += ["", "See METHODS.md for data, model, priors, scenario weights and limitations."]
+        (out / "REPORT.md").write_text("\n".join(summary) + "\n", encoding="utf-8")
+        print(f"ratings: {dict(ratings)}")
+        print(f"largest tornado swings (seats): "
+              f"{[(r.parameter, round(r.seat_swing, 1)) for r in tornado.head(4).itertuples()]}")
+        print(f"wrote REPORT.md, METHODS.md, seat_table.csv, seat_histogram.png, tornado.png")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

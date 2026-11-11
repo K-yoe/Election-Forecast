@@ -1,0 +1,127 @@
+# Forecast scenarios and their parameters (T11). PLAN Sections 3.4 and 7.
+#
+# PRE-REGISTERED: written on 2026-11-11 before any 2026 seat output exists or is
+# looked at. The only thing read before fixing these numbers is the scenario
+# predictive check (PLAN 7.3): the implied statewide camp shares and Malay support
+# for MUAFAKAT per scenario. Do not tune these to seat results.
+
+# How the 10,000 simulation draws are spread over the four scenarios.
+mixture_weights:
+  base: 0.25
+  consolidation: 0.25
+  weak_transfer: 0.25
+  abstention: 0.25
+mixture_reason: >-
+  PLAN 7.1 starts them equal. Equal weights are the honest default: there is no
+  Melaka poll, and the scenarios are stories of different worlds, not a density
+  estimated from data.
+
+# Camp order for every array in the simulator (matches config/bloc_map.yaml camps.order,
+# plus the 2021-to-2026 remap).
+camps: [MUAFAKAT, PH, BERSATU, BERSAMA, OTHER]
+
+# Uncertainty in a group's support for a camp, on the log-ratio scale against PH
+# (PLAN T11 step 4). PH is the reference, so its swing is fixed at zero.
+delta_prior:
+  group_scale_reason: >-
+    All delta distributions are StudentT with 4 degrees of freedom, which PLAN 7.3
+    uses: a heavier tail than a normal, so a scenario can occasionally be much
+    stronger than its centre without the typical draw being extreme.
+
+scenarios:
+  base:
+    story: "The pact works roughly as in recent state polls."
+    # lambda: the share of 2021 PN voters who now vote MUAFAKAT (PLAN 3.3).
+    lambda: {dist: beta, a: 7, b: 3}                 # mean 0.70
+    # multiplier on MUAFAKAT in the 5 PAS/Wawasan/Gerakan seats (PLAN 7.2)
+    transfer_umno_to_pn: {dist: beta, a: 8, b: 2}    # mean 0.80
+    delta_malay:  {dist: studentt, nu: 4, mu: 0.3, sigma: 0.3}
+    delta_chinese: {dist: studentt, nu: 4, mu: 0.0, sigma: 0.3}
+    delta_indian: {dist: studentt, nu: 4, mu: 0.1, sigma: 0.4}
+    delta_bersatu_malay: {dist: studentt, nu: 4, mu: -0.3, sigma: 0.4}
+    turnout_chinese: {dist: beta, a: 17, b: 3}       # mean 0.85
+    turnout_indian:  {dist: beta, a: 16, b: 4}       # mean 0.80
+    bersama_share: {dist: beta, a: 2, b: 48}         # mean 4%
+    bersama_from_ph: {dist: beta, a: 6, b: 4}        # mean 0.60
+    reason: PLAN 7.3's starting values, unchanged.
+
+  consolidation:
+    story: "Strong Malay consolidation behind the pact, Negeri Sembilan-like."
+    lambda: {dist: beta, a: 9, b: 1}                 # mean 0.90
+    transfer_umno_to_pn: {dist: beta, a: 9, b: 1}    # mean 0.90, smooth UMNO->PN transfer
+    delta_malay:  {dist: studentt, nu: 4, mu: 0.55, sigma: 0.3}
+    delta_chinese: {dist: studentt, nu: 4, mu: -0.10, sigma: 0.3}
+    delta_indian: {dist: studentt, nu: 4, mu: 0.10, sigma: 0.4}
+    delta_bersatu_malay: {dist: studentt, nu: 4, mu: -0.50, sigma: 0.4}
+    turnout_chinese: {dist: beta, a: 19, b: 1}       # mean 0.95
+    turnout_indian:  {dist: beta, a: 17, b: 3}       # mean 0.85
+    bersama_share: {dist: beta, a: 2, b: 48}
+    bersama_from_ph: {dist: beta, a: 6, b: 4}
+    reason: >-
+      PLAN 7.1's story: higher lambda, a larger Malay swing to MUAFAKAT, and a
+      smooth transfer from UMNO to PN. Centres chosen against the plan's evidence:
+      Bersatu lost all 24 Negeri Sembilan seats it contested and PH's Malay support
+      collapsed there, so lambda sits at 0.90 and the Malay swing at +0.55; Bersatu's
+      own Malay draw is the most negative of the four scenarios for the same reason.
+      Turnout is slightly above base because a consolidating Malay vote usually comes
+      with normal-to-high turnout. All of these are assumptions for the owner to
+      review, not estimates.
+
+  weak_transfer:
+    story: "Friction in the pact; non-Malay voters mobilise."
+    lambda: {dist: beta, a: 4, b: 4}                 # mean 0.50
+    transfer_umno_to_pn: {dist: beta, a: 3, b: 7}    # mean 0.30, transfer friction
+    delta_malay:  {dist: studentt, nu: 4, mu: -0.10, sigma: 0.25}
+    delta_chinese: {dist: studentt, nu: 4, mu: 0.10, sigma: 0.3}
+    delta_indian: {dist: studentt, nu: 4, mu: 0.10, sigma: 0.4}
+    delta_bersatu_malay: {dist: studentt, nu: 4, mu: 0.00, sigma: 0.4}
+    turnout_chinese: {dist: beta, a: 19, b: 1}       # mean 0.95, non-Malay turnout ~1
+    turnout_indian:  {dist: beta, a: 18, b: 2}       # mean 0.90
+    bersama_share: {dist: beta, a: 2, b: 48}
+    bersama_from_ph: {dist: beta, a: 4, b: 4}        # mean 0.50, it takes less from PH
+    reason: >-
+      PLAN 7.1's story: lower lambda, transfer friction in the PAS/Wawasan/Gerakan
+      seats, non-Malay turnout near 1. The transfer multiplier drops to 0.30 because
+      analysts flag UMNO grassroots resentment of Wawasan, and the Malay swing turns
+      slightly negative while Chinese and Indian voters move slightly towards PH.
+
+  abstention:
+    story: "Non-Malay voters stay home rather than switch, Johor-like."
+    lambda: {dist: beta, a: 7, b: 3}                 # mean 0.70
+    transfer_umno_to_pn: {dist: beta, a: 8, b: 2}    # mean 0.80
+    delta_malay:  {dist: studentt, nu: 4, mu: 0.20, sigma: 0.3}
+    delta_chinese: {dist: studentt, nu: 4, mu: -0.10, sigma: 0.3}
+    delta_indian: {dist: studentt, nu: 4, mu: 0.05, sigma: 0.4}
+    delta_bersatu_malay: {dist: studentt, nu: 4, mu: -0.30, sigma: 0.4}
+    turnout_chinese: {dist: beta, a: 5, b: 5}        # mean 0.50
+    turnout_indian:  {dist: beta, a: 5, b: 5}        # mean 0.50
+    bersama_share: {dist: beta, a: 2, b: 48}
+    bersama_from_ph: {dist: beta, a: 6, b: 4}
+    reason: >-
+      PLAN 7.1's story: Chinese and Indian turnout well below Malay turnout rather
+      than a switch to MUAFAKAT, which is how about two thirds of Johor's Chinese PH
+      drop arrived. Group swings stay close to base; the scenario lives in turnout.
+      The turnout multipliers are relative to Malay turnout, so 0.50 means non-Malay
+      turnout at half the Malay rate, a severe but not impossible case.
+
+# How a camp that did not stand in a seat hands its share on (PLAN 3.4). Shares in
+# `abstain` are dropped; the rest are rescaled so the seat still sums to 1.
+transfers:
+  BERSATU: {MUAFAKAT: 0.50, PH: 0.20, abstain: 0.30}
+  PH:      {BERSATU: 0.60, MUAFAKAT: 0.10, abstain: 0.30}
+  OTHER:   proportional
+  reason: >-
+    PLAN 3.4's default transfer rules, adopted unchanged. BERSATU is absent in 21
+    seats, PH in 4 (all of which have a BERSATU candidate), OTHER in most. BERSAMA
+    is not a transfer question: it did not exist in 2021 and enters as its own layer
+    (PLAN T11 step 8). Every number here is an assumption to review, not data.
+
+# Seat-specific lambda review (PLAN T11, from docs/decisions.md T3 and T7 notes).
+lambda_review:
+  seats: [N.11, N.24]
+  reason: >-
+    In N.11 Sungai Udang and N.24 Bemban the 2021 PN vote was Bersatu's vote: Bemban's
+    Bersatu winner now stands for Wawasan (MUAFAKAT), and Sungai Udang has a Bersatu
+    candidate against UMNO. One statewide lambda may misstate how that 2021 PN vote
+    splits, so these two seats are reported separately in the output rather than given
+    a different lambda, which would be a second unregistered assumption.

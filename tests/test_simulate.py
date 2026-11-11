@@ -182,3 +182,158 @@ def test_win_fractions_labels_the_seats_it_is_given():
     labelled = simulate.win_fractions(shares, index=pd.Index(["N.07"], name="dun_code"))
     assert list(labelled.index) == ["N.07"]
     _close(labelled.iloc[0], default.iloc[0])
+
+# ---------- T11: the forecast simulator ----------
+
+CAMPS = ["MUAFAKAT", "PH", "BERSATU", "BERSAMA", "OTHER"]
+SEATS3 = ["N.01", "N.02", "N.03"]
+
+
+def _sim_inputs():
+    W = pd.DataFrame([[0.70, 0.20, 0.10], [0.40, 0.50, 0.10], [0.20, 0.70, 0.10]],
+                     index=pd.Index(SEATS3, name="dun_code"), columns=GROUPS)
+    y21 = pd.DataFrame([[0.45, 0.30, 0.22, 0.03], [0.30, 0.50, 0.15, 0.05],
+                        [0.20, 0.60, 0.15, 0.05]],
+                       index=pd.Index(SEATS3, name="dun_code"), columns=BLOCS)
+    presence = pd.DataFrame([[True, True, True, False, True]] * 3,
+                            index=pd.Index(SEATS3, name="dun_code"), columns=CAMPS)
+    S = pd.DataFrame([[0.50, 0.20, 0.25, 0.05], [0.05, 0.90, 0.03, 0.02],
+                      [0.15, 0.70, 0.10, 0.05]], index=GROUPS, columns=BLOCS)
+    return W, y21, presence, S
+
+
+def _params(draws=1, lam=1.0, delta=None, turnout=1.0, boost=1.0, bshare=0.0, bfrom=0.0):
+    d = np.zeros((draws, len(GROUPS), len(CAMPS))) if delta is None else np.asarray(delta, float)
+    t = np.full((draws, len(GROUPS)), turnout, dtype=float)
+    return {"lambda": np.full(draws, lam), "delta": d, "turnout": t,
+            "transfer_umno_to_pn": np.full(draws, boost), "bersama_share": np.full(draws, bshare),
+            "bersama_from_ph": np.full(draws, bfrom)}
+
+
+def test_seat_shares_sum_to_one_and_absent_camps_are_exactly_zero():
+    W, y21, presence, S = _sim_inputs()
+    share = simulate.seat_shares(S.to_numpy(), _params(), 0, W.to_numpy(), presence.to_numpy(),
+                                 y21.to_numpy(), [], sigma=0.0, rng=np.random.default_rng(1))
+    _close(share.sum(axis=1), np.ones(len(SEATS3)))
+    _close(share[:, CAMPS.index("BERSAMA")], 0.0)
+
+
+def test_null_swing_reproduces_the_remapped_2021_shares():
+    from melaka import remap
+
+    W, y21, presence, S = _sim_inputs()
+    presence = presence.copy()
+    presence["BERSATU"] = True          # everything stands, so no transfer disturbs the base
+    share = simulate.seat_shares(S.to_numpy(), _params(), 0, W.to_numpy(), presence.to_numpy(),
+                                 y21.to_numpy(), [], sigma=0.0, rng=np.random.default_rng(2))
+    expected = remap.remap_to_2026(y21, 1.0).to_numpy()
+    _close(share, expected, atol=5e-6)   # the log-ratio guard moves zero-support camps by ~1e-6
+    assert (share.argmax(axis=1) == expected.argmax(axis=1)).all()
+
+
+def test_transfer_absent_moves_a_missing_bersatu_share_by_the_config_rule():
+    share = np.array([[0.5, 0.3, 0.2, 0.0, 0.0]])
+    presence = np.array([[True, True, False, False, True]])
+    out = simulate.transfer_absent(share, presence, simulate.scenario_config()["transfers"])
+    _close(out[0, CAMPS.index("BERSATU")], 0.0)
+    _close(out[0, CAMPS.index("MUAFAKAT")], 0.5 + 0.5 * 0.2)
+    _close(out[0, CAMPS.index("PH")], 0.3 + 0.2 * 0.2)
+    assert out.sum() < 1.0 + 1e-12          # 30% abstained
+
+
+def test_bersama_layer_takes_its_share_from_ph_first():
+    share = np.array([[0.5, 0.4, 0.1, 0.0, 0.0]])
+    presence = np.array([[True, True, True, True, True]])
+    out = simulate.bersama_layer(share, presence, bersama_share=0.05, bersama_from_ph=1.0)
+    _close(out[0, CAMPS.index("BERSAMA")], 0.05)
+    _close(out[0, CAMPS.index("PH")], 0.35)
+    _close(out[0, CAMPS.index("MUAFAKAT")], 0.5)
+    _close(out.sum(axis=1), [1.0])
+
+
+def test_majority_probabilities_counts_each_seat_once():
+    camps = CAMPS
+    counts = np.array([[15, 10, 3, 0, 0], [14, 14, 0, 0, 0], [10, 18, 0, 0, 0]])
+    out = simulate.majority_probabilities(counts, line=15)
+    assert out["n_seats"] == 28
+    _close(out["P_MUAFAKAT>=15"], 1 / 3)
+    _close(out["P_PH>=15"], 1 / 3)
+    _close(out["P_no_camp>=15"], 1 / 3)
+    _close(out["P_PH+BERSATU>=15"], 1 / 3)
+
+
+def test_scenario_config_rejects_mixture_weights_that_do_not_sum_to_one():
+    cfg = simulate.scenario_config()
+    bad = {**cfg, "mixture_weights": {k: 0.3 for k in cfg["mixture_weights"]}}
+    with pytest.raises(ValueError, match="sum to 1"):
+        simulate.scenario_config(bad)
+
+
+def test_scenario_config_rejects_an_unknown_camp_order():
+    cfg = simulate.scenario_config()
+    bad = {**cfg, "camps": ["BN", "PH", "PN", "OTHER", "BERSAMA"]}
+    with pytest.raises(ValueError, match="camps"):
+        simulate.scenario_config(bad)
+
+
+def test_simulate_forecast_is_reproducible_from_its_seed():
+    W, y21, presence, S = _sim_inputs()
+    S_draws = np.stack([S.to_numpy(), S.to_numpy() * 0.9 + 0.025])
+    kwargs = dict(W=W.to_numpy(), presence=presence.to_numpy(), y21=y21.to_numpy(),
+                  boost_seats=[], sigma=0.02, draws=8, seed=2026)
+    first = simulate.simulate_forecast(S_draws, **kwargs)
+    again = simulate.simulate_forecast(S_draws, **kwargs)
+    pd.testing.assert_frame_equal(first["P_win"], again["P_win"])
+    _close(first["shares"], again["shares"])
+
+# ---------- T12: report ----------
+
+def test_rating_follows_the_plan_scale():
+    from melaka import report
+
+    assert report.rating(0.99) == "Safe"
+    assert report.rating(0.95) == "Safe"
+    assert report.rating(0.94) == "Likely"
+    assert report.rating(0.80) == "Likely"
+    assert report.rating(0.79) == "Lean"
+    assert report.rating(0.60) == "Lean"
+    assert report.rating(0.59) == "Toss-up"
+    with pytest.raises(ValueError):
+        report.rating(1.2)
+
+
+def test_seat_table_reports_the_leader_and_its_rating():
+    from melaka import report
+
+    seats = ["N.01", "N.02"]
+    camps = ["MUAFAKAT", "PH", "BERSATU", "BERSAMA", "OTHER"]
+    P = pd.DataFrame([[0.97, 0.01, 0.01, 0.01, 0.0], [0.02, 0.96, 0.01, 0.01, 0.0]],
+                     index=pd.Index(seats, name="dun_code"), columns=camps)
+    shares = pd.DataFrame([[0.6, 0.3, 0.05, 0.04, 0.01], [0.2, 0.7, 0.05, 0.04, 0.01]],
+                          index=P.index, columns=camps)
+    presence = pd.DataFrame(True, index=P.index, columns=camps)
+    table = report.seat_table(P, shares, shares * 0.8, shares * 1.1, presence)
+    assert table.loc["N.01", "likely"] == "MUAFAKAT"
+    assert table.loc["N.01", "rating"] == "Safe"
+    assert table.loc["N.02", "likely"] == "PH"
+    assert table.loc["N.01", "stands"] == "MUAFAKAT PH BERSATU BERSAMA OTHER"
+
+
+def test_seat_table_rejects_misaligned_inputs():
+    from melaka import report
+
+    camps = ["MUAFAKAT", "PH", "BERSATU", "BERSAMA", "OTHER"]
+    seats = ["N.01", "N.02"]
+    P = pd.DataFrame(0.2, index=pd.Index(seats, name="dun_code"), columns=camps)
+    presence = pd.DataFrame(True, index=pd.Index(seats, name="dun_code"), columns=camps)
+    with pytest.raises(ValueError, match="same seats"):
+        report.seat_table(P, P.iloc[:1], P.iloc[:1], P.iloc[:1], presence)
+
+
+def test_parameter_quantiles_are_ordered_and_cover_every_parameter():
+    from melaka import report
+
+    cfg = simulate.scenario_config()
+    table = report.parameter_quantiles(cfg["scenarios"]["base"], draws=500)
+    assert {"lambda", "delta_malay", "turnout_chinese", "bersama_share"} <= set(table.index)
+    assert (table["p10"] <= table["p50"]).all() and (table["p50"] <= table["p90"]).all()
