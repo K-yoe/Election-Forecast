@@ -69,7 +69,31 @@ gate:
   seed: 2026
   # PLAN T10 condition 3, applied to the common-sigma scores.
   pass_if: rung4 Brier <= rung3 Brier, or within 0.01 of it with better calibration
-  calibration: to be defined in config before any fit (PLAN T9), not after
+  # PRE-REGISTERED on 2026-11-11, before any Bayesian code was fitted: the
+  # "better calibration" tie-break in PLAN T10 condition 3.
+  calibration:
+    measure: brier_reliability
+    # The reliability term of the Murphy decomposition of the multiclass Brier
+    # score, summed over blocs: REL = (1/N) * sum_b n_b * (p_bar_b - o_bar_b)^2,
+    # where a cell is one seat x one standing bloc and b bins that cell's
+    # predicted win probability. Lower is better.
+    cells: standing_blocs_only
+    bins: 10            # equal width on [0, 1]
+    lower_is_better: true
+    also_report: [brier_resolution, brier_uncertainty, expected_calibration_error]
+    tie_break: >-
+      Rung 4 passes condition 3 if Brier_4 <= Brier_3, or if Brier_4 <= Brier_3 +
+      0.01 and REL_4 < REL_3.
+    reason: >-
+      Brier = REL - RES + UNC, so two rungs within 0.01 of each other differ only
+      in how the error splits between miscalibration and resolution. Preferring the
+      lower REL says: accept a rung whose extra Brier comes from being less sharp,
+      never one whose extra Brier comes from being wrong about its own confidence.
+      Cells are restricted to blocs that stood in the seat; an absent bloc is
+      structurally 0 and always loses, so it contributes 0 to REL and 0 to RES and
+      would only dilute N. Ten equal-width bins over about 101 standing cells puts
+      roughly 10 cells in a bin, which is coarse; that is accepted because this is
+      a tie-break inside a 0.01 Brier margin, not a standalone calibration test.
   reason: >-
     Day 2 review finding. (a) The T7 rung-3 score (0.430) comes from
     base + W @ delta, which never uses the estimated group support S, so it does
