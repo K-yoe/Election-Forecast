@@ -345,7 +345,7 @@ def test_safe_dap_seats_are_ph_in_the_committed_forecast():
     """PLAN T11's sanity gate, as a regression test on the committed artifact."""
     import pathlib
 
-    path = pathlib.Path("outputs/forecast/scenario_base_P_win.csv")
+    path = pathlib.Path(__file__).resolve().parents[1] / "outputs/forecast/scenario_base_P_win.csv"
     if not path.exists():
         pytest.skip("the forecast has not been generated")
     base = pd.read_csv(path, index_col=0)
@@ -371,9 +371,39 @@ def test_scenario_config_rejects_transfer_fractions_that_do_not_sum_to_one():
 def test_check_mode_writes_no_seat_output(tmp_path):
     import importlib.util
 
-    spec = importlib.util.spec_from_file_location("sim04", "scripts/04_simulate.py")
+    import pathlib
+
+    script = pathlib.Path(__file__).resolve().parents[1] / "scripts/04_simulate.py"
+    spec = importlib.util.spec_from_file_location("sim04", script)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert module.main(["--check", "--samples", "3", "--out", str(tmp_path)]) == 0
     assert {p.name for p in tmp_path.iterdir()} == {
         "scenario_check_preview.csv", "scenario_check_preview.json"}
+
+
+def test_transfer_absent_spreads_other_proportionally():
+    share = np.array([[0.5, 0.2, 0.1, 0.0, 0.2]])
+    presence = np.array([[True, True, True, False, False]])
+    out = simulate.transfer_absent(share, presence, simulate.scenario_config()["transfers"])
+    _close(out[0, CAMPS.index("OTHER")], 0.0)
+    _close(out.sum(axis=1), [1.0])
+    _close(out[0, CAMPS.index("MUAFAKAT")], 0.5 / 0.8)
+    _close(out[0, CAMPS.index("PH")], 0.2 / 0.8)
+
+
+def test_bersama_layer_works_where_ph_does_not_stand():
+    share = np.array([[0.6, 0.0, 0.3, 0.0, 0.1]])
+    presence = np.array([[True, False, True, True, True]])
+    out = simulate.bersama_layer(share, presence, bersama_share=0.05, bersama_from_ph=1.0)
+    _close(out[0, CAMPS.index("BERSAMA")], 0.05)
+    _close(out.sum(axis=1), [1.0])
+
+
+def test_simulators_reject_a_missing_or_negative_sigma():
+    W, y21, presence, S = _sim_inputs()
+    kwargs = dict(W=W.to_numpy(), presence=presence.to_numpy(), y21=y21.to_numpy(),
+                  boost_seats=[], draws=4, seed=2026)
+    for bad in (float("nan"), -0.1):
+        with pytest.raises(ValueError, match="sigma"):
+            simulate.simulate_forecast(np.stack([S.to_numpy()]), sigma=bad, **kwargs)

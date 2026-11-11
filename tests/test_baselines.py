@@ -289,3 +289,8 @@ def test_win_probabilities_do_not_depend_on_row_order():
     b = baselines.win_probabilities(shares.iloc[[2, 0, 1]], sigma=0.05, draws=500, seed=9)
     assert list(b.index) == ["N.03", "N.01", "N.02"]   # keeps the caller's order
     pd.testing.assert_frame_equal(a, b.loc[a.index])
+
+
+def test_win_probabilities_rejects_a_nan_sigma(base):
+    with pytest.raises(ValueError, match="sigma"):
+        baselines.win_probabilities(base, sigma=float("nan"), draws=10, seed=1)

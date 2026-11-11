@@ -282,6 +282,21 @@ def swing_camps(base, delta) -> np.ndarray:
     return weights / weights.sum(axis=-1, keepdims=True)
 
 
+def check_sim_inputs(sigma, draws, seed) -> tuple[float, int, int]:
+    """Reject a NaN sigma, a non-positive draw count or a non-integer seed early.
+
+    A NaN sigma silently produced an all-first-camp winner because argmax over NaN
+    returns the first index, and that looked like a clean forecast.
+    """
+    sigma = float(sigma)
+    if not np.isfinite(sigma) or sigma < 0:
+        raise ValueError(f"seat noise sigma must be finite and >= 0, got {sigma!r}")
+    draws = int(draws)
+    if draws <= 0:
+        raise ValueError(f"draws must be a positive integer, got {draws!r}")
+    return sigma, draws, int(seed)
+
+
 def transfer_absent(share, presence, rules: dict) -> np.ndarray:
     """Hand an absent camp's share on per config/scenarios.yaml `transfers` (step 7)."""
     share = np.array(share, dtype=float, copy=True)
@@ -295,7 +310,7 @@ def transfer_absent(share, presence, rules: dict) -> np.ndarray:
         gone = ~standing[:, ai]
         if not gone.any():
             continue
-        moved = share[gone, ai].copy()
+        moved = np.clip(share[gone, ai], 0.0, None).copy()
         for target, fraction in rule.items():
             if target == "abstain":
                 continue
@@ -354,7 +369,7 @@ def seat_shares(S, params, i, W, presence, y21, boost_seats, sigma, rng,
     pred21 = W @ base
     pred26 = weight @ new / weight.sum(axis=1, keepdims=True)
     share = remap.remap_to_2026(np.asarray(y21, dtype=float), lam) + (pred26 - pred21)
-    share = share + sigma * rng.standard_normal(share.shape)
+    share = np.clip(share + sigma * rng.standard_normal(share.shape), 0.0, None)
     if len(boost_seats):
         share[np.asarray(boost_seats), camps.index("MUAFAKAT")] *= float(
             params["transfer_umno_to_pn"][i])
@@ -412,6 +427,7 @@ def simulate_forecast(S_draws, W, presence, y21, boost_seats, sigma, draws: int 
     transfer_umno_to_pn (the PAS/Wawasan/Gerakan seats).
     """
     cfg = scenario_config(scenarios_cfg)
+    sigma, draws, seed = check_sim_inputs(sigma, draws, seed)
     camps = list(CAMPS)
     rng = np.random.default_rng(seed)
     S_draws = np.asarray(S_draws, dtype=float)
@@ -474,6 +490,7 @@ def run_fixed(params: dict, S_draws, W, presence, y21, boost_seats, sigma,
     Used by the T12 tornado chart, which holds every parameter at its median and
     varies one at a time.
     """
+    sigma, draws, seed = check_sim_inputs(sigma, draws, seed)
     rng = np.random.default_rng(seed)
     presence_arr = np.asarray(presence, dtype=bool)
     seats = list(presence.index) if hasattr(presence, "index") else [

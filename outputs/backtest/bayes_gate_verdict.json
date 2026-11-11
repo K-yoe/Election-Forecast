@@ -1,0 +1,50 @@
+{
+  "table": [
+    {
+      "rung": "3 ethnic swing (NNLS)",
+      "sigma": 0.05,
+      "brier": 0.4296559107142857,
+      "log_loss": 0.8723741922907856,
+      "seat_error": 12.501000000000001,
+      "share_mae": 0.04883093414062454,
+      "seats_called": 21,
+      "reliability": 0.02993082790515895,
+      "resolution": 0.10852780171190646,
+      "ece": 0.12407920792079213
+    },
+    {
+      "rung": "4 bayes, common sigma",
+      "sigma": 0.05,
+      "brier": 0.43160473214285716,
+      "log_loss": 0.8763134410107611,
+      "seat_error": 12.496999999999996,
+      "share_mae": 0.04887618231647304,
+      "seats_called": 21,
+      "reliability": 0.029705596841345317,
+      "resolution": 0.10852780171190646,
+      "ece": 0.12345544554455447
+    },
+    {
+      "rung": "4 bayes, own sigma",
+      "sigma": 0.03884923337718253,
+      "brier": 0.45641446428571425,
+      "log_loss": 1.0446436481367423,
+      "seat_error": 12.692000000000004,
+      "share_mae": 0.04879735086083668,
+      "seats_called": 21,
+      "reliability": 0.02725101092282305,
+      "resolution": 0.09658982653787086,
+      "ece": 0.13316831683168315
+    }
+  ],
+  "verdict": {
+    "r3_brier": 0.4296559107142857,
+    "r4_brier": 0.43160473214285716,
+    "diff": 0.0019488214285714456,
+    "within_0.01": true,
+    "rel3": 0.02993082790515895,
+    "rel4": 0.029705596841345317,
+    "calibration_better": true,
+    "condition3": true
+  }
+}

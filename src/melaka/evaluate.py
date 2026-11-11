@@ -30,8 +30,15 @@ def seat_error(P, winner_idx, K):
 
 
 def share_mae(pred: pd.DataFrame, actual: pd.DataFrame) -> float:
-    """Mean absolute error of predicted vote shares, over all seats and blocs."""
-    return float((pred - actual.reindex(index=pred.index, columns=pred.columns)).abs().to_numpy().mean())
+    """Mean absolute error of predicted vote shares over all seats and blocs.
+
+    Averages over every cell including the blocs that did not stand, so it is not
+    comparable with an error computed over standing cells only.
+    """
+    aligned = actual.reindex(index=pred.index, columns=pred.columns)
+    if aligned.isna().any().any():
+        raise ValueError("pred and actual cover different seats or blocs")
+    return float((pred - aligned).abs().to_numpy().mean())
 
 
 def score(P: pd.DataFrame, pred: pd.DataFrame, actual: pd.DataFrame, seats: list[str] | None = None) -> dict:
@@ -53,6 +60,8 @@ def score(P: pd.DataFrame, pred: pd.DataFrame, actual: pd.DataFrame, seats: list
     cols = list(actual.columns)
     P, pred, actual = P.loc[index, cols], pred.loc[index, cols], actual.loc[index, cols]
     Pm = P.to_numpy(dtype=float)
+    if (np.abs(Pm.sum(axis=1) - 1.0) > 1e-6).any():
+        raise ValueError("win probabilities in each seat must sum to 1")
     winner = actual.to_numpy().argmax(axis=1)
     expected, won, err = seat_error(Pm, winner, len(cols))
     out = {
@@ -85,6 +94,17 @@ def score_table(models: dict, actual: pd.DataFrame, subsets: dict[str, list[str]
     return table
 
 
+def _checked_noise(noise: dict) -> dict:
+    """Reject a NaN sigma, a non-positive draw count or a non-integer seed."""
+    sigma = float(noise["sigma"])
+    draws = int(noise["draws"])
+    if not np.isfinite(sigma) or sigma < 0:
+        raise ValueError(f"seat noise sigma must be finite and >= 0, got {sigma!r}")
+    if draws <= 0:
+        raise ValueError(f"draws must be a positive integer, got {draws!r}")
+    return {**noise, "sigma": sigma, "draws": draws, "seed": int(noise["seed"])}
+
+
 def check_backtest_config(bt: dict) -> None:
     """Raise if a backtest's swing does not name every bloc, or names unknown groups."""
     blocs = set(remap.BLOCS)
@@ -96,6 +116,9 @@ def check_backtest_config(bt: dict) -> None:
     unknown = set(bt["swing_from_groups"]) - groups
     if unknown:
         raise ValueError(f"swing_from_groups names unknown groups {sorted(unknown)}")
+    registered = sum(float(v) for v in bt["statewide_swing"].values())
+    if abs(registered) > 1e-9:
+        raise ValueError(f"statewide_swing must sum to zero across blocs, got {registered}")
 
 
 def prediction_inputs(name: str) -> dict:
@@ -117,7 +140,7 @@ def prediction_inputs(name: str) -> dict:
         "weights": valid,
         "swing": pd.Series(bt["statewide_swing"], dtype=float),
         "from_groups": pd.Series(bt["swing_from_groups"], dtype=float),
-        "noise": dict(cfg["seat_noise"]),
+        "noise": _checked_noise(cfg["seat_noise"]),
         "swing_seats": list(cfg["swing_seats"]),
     }
 

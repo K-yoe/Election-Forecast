@@ -144,6 +144,12 @@ def win_probabilities(shares: pd.DataFrame, sigma: float, draws: int, seed: int,
 
     Noise is drawn in dun_code order, so the result does not depend on row order.
     """
+    sigma = float(sigma)
+    if not np.isfinite(sigma) or sigma < 0:
+        raise ValueError(f"seat noise sigma must be finite and >= 0, got {sigma!r}")
+    draws = int(draws)
+    if draws <= 0:
+        raise ValueError(f"draws must be a positive integer, got {draws!r}")
     _check_finite(shares)
     order = shares.index
     shares = shares.sort_index()

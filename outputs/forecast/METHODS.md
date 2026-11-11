@@ -54,12 +54,23 @@ Independent variables in the seat table are point probabilities per camp;
 the 80% interval is that camp's own share interval, not a joint region, so a
 seat's camp intervals need not add up.
 
+## Model selection
+
+The Bayesian rung was selected by the pre-registered T10 gate, not because it
+is clearly better. At the registered settings it passed condition 3 by 0.0019
+Brier with the better calibration, but that margin is inside the simulation
+noise: the comparison changes sign with the draw count and the seed, and the
+rung-3 score does not depend on the estimated group support under the
+registered single-group swing. Rungs 3 and 4 are therefore indistinguishable
+on the one Melaka backtest, and either produces an essentially identical
+forecast. See docs/decisions.md for the two errata.
+
 ## Result
 
 | Camp | Expected seats | P(reach 15 seats) |
 |---|---|---|
 | MUAFAKAT | 23.1 | 99.5% |
-| PH | 4.6 | 0.2% |
+| PH | 4.5 | 0.2% |
 | BERSATU | 0.3 | n/a |
 | BERSAMA | 0.0 | n/a |
 | OTHER | 0.0 | n/a |

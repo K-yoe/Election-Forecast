@@ -301,3 +301,18 @@ def test_score_rejects_missing_win_probabilities():
 def test_calibration_rejects_missing_win_probabilities():
     with pytest.raises(ValueError, match="missing"):
         evaluate.calibration(np.array([[np.nan, 0.5]]), np.array([1]))
+
+
+def test_score_rejects_probabilities_that_do_not_sum_to_one():
+    P = pd.DataFrame([[0.9, 0.9]], index=["N.01"], columns=["BN", "PH"])
+    pred = pd.DataFrame([[0.5, 0.5]], index=["N.01"], columns=["BN", "PH"])
+    actual = pd.DataFrame([[0.0, 1.0]], index=["N.01"], columns=["BN", "PH"])
+    with pytest.raises(ValueError, match="sum to 1"):
+        evaluate.score(P, pred, actual)
+
+
+def test_backtest_config_rejects_a_swing_that_does_not_sum_to_zero():
+    bt = {"statewide_swing": {"BN": 0.1, "PH": 0.0, "PN": 0.0, "OTHER": 0.0},
+          "swing_from_groups": {"MALAY": 1.0}}
+    with pytest.raises(ValueError, match="sum to zero"):
+        evaluate.check_backtest_config(bt)
