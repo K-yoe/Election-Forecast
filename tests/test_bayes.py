@@ -100,8 +100,9 @@ def test_patterns_reject_a_seat_with_no_standing_bloc(W, Y, presence):
 
 
 def test_patterns_reject_a_zero_observation_among_the_standing_blocs(W, presence):
-    Y = _frame([[0.40, 0.35, 0.23, 0.02], [0.30, 0.45, 0.20, 0.05], [0.10, 0.70, 0.0, 0.05]])
-    with pytest.raises(ValueError, match="[Zz]ero"):
+    # Rows still sum to 1, so this can only fail on the zero among the standing blocs.
+    Y = _frame([[0.40, 0.35, 0.23, 0.02], [0.30, 0.45, 0.20, 0.05], [0.10, 0.70, 0.0, 0.20]])
+    with pytest.raises(ValueError, match="zero or negative observed share over the standing blocs"):
         bayes.likelihood_patterns(W, Y, presence)
 
 
@@ -159,7 +160,7 @@ def test_seat_residual_sigma_is_computed_over_standing_cells_and_floored(W, Y, p
     mu[0, 1] -= 0.10
     sigma = bayes.seat_residual_sigma(Y, pd.DataFrame(mu, index=W.index, columns=BLOCS), presence)
     n_standing = int(presence.to_numpy().sum())
-    expected = np.sqrt(0.02 / n_standing)      # residuals +0.10 and -0.10, rest 0
+    expected = np.sqrt(0.02 / (n_standing - 1))   # sample SD of residual +0.10, -0.10, then zeros
     np.testing.assert_allclose(sigma, expected, rtol=1e-12)
 
 

@@ -163,12 +163,19 @@ def rung_shares(base, W, presence, S_draws, delta, sigma: float, draws: int, see
     return out
 
 
-def win_fractions(shares, blocs=BLOCS) -> pd.DataFrame:
-    """Share of the draws each bloc wins, (seats x blocs)."""
+def win_fractions(shares, index=None, blocs=BLOCS) -> pd.DataFrame:
+    """Share of the draws each bloc wins, (seats x blocs).
+
+    index labels the seats. Pass the seats' own index: the default RangeIndex must
+    not be reindexed onto string seat codes, which silently turns every win
+    probability into NaN.
+    """
     values = np.asarray(shares, dtype=float)
     if values.ndim != 3:
         raise ValueError(f"shares must be draws x seats x blocs, got {values.shape}")
+    if index is not None and len(index) != values.shape[1]:
+        raise ValueError(f"{len(index)} seat labels for {values.shape[1]} seats of draws")
     lead = values.argmax(axis=2)
     wins = (lead[:, :, None] == np.arange(values.shape[2])).mean(axis=0)
-    return pd.DataFrame(wins, columns=list(blocs))
+    return pd.DataFrame(wins, index=index, columns=list(blocs))
 

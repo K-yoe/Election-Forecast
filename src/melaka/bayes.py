@@ -115,7 +115,7 @@ def likelihood_patterns(W: pd.DataFrame, Y: pd.DataFrame, presence: pd.DataFrame
         seats = tuple(sorted(buckets[standing]))
         y = Y.loc[list(seats), list(standing)].to_numpy(dtype=float)
         if require_positive and (y <= 0).any():
-            bad = seats[y.min(axis=1) <= 0]
+            bad = [seat for seat, off in zip(seats, (y <= 0).any(axis=1)) if off]
             raise ValueError(f"zero or negative observed share over the standing blocs "
                              f"{list(standing)} in seats {list(bad)}; the Dirichlet needs "
                              f"positive observations")
@@ -248,6 +248,7 @@ def seat_residual_sigma(Y: pd.DataFrame, mu: pd.DataFrame, presence: pd.DataFram
         y = Y.loc[seat].to_numpy(dtype=float)[standing]
         m = mu.loc[seat].to_numpy(dtype=float)[standing]
         residuals.append((y / y.sum()) - (m / m.sum()))
-    sigma = float(np.sqrt(np.mean(np.concatenate(residuals) ** 2)))
+    values = np.concatenate(residuals)
+    sigma = float(np.std(values, ddof=1)) if values.size > 1 else 0.0
     floor = float(_priors(cfg)["diagnostics"]["sigma_floor"])
     return max(sigma, floor)

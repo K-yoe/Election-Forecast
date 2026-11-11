@@ -258,3 +258,46 @@ def test_scrambling_2021_votes_and_turnout_does_not_change_predictions(monkeypat
                                 inputs["from_groups"], inputs["presence"])
     for name, pred in rungs["shares"].items():
         pd.testing.assert_frame_equal(pred, result["models"][name][1])
+
+
+# ---------- the T10 gate verdict (PLAN T10 condition 3) ----------
+
+def _gate_table(r3_brier, r4_brier, r3_rel, r4_rel):
+    return pd.DataFrame(
+        {"brier": [r3_brier, r4_brier], "reliability": [r3_rel, r4_rel]},
+        index=["3 ethnic swing (NNLS)", "4 bayes, common sigma"],
+    )
+
+
+def test_gate_verdict_passes_when_rung4_has_the_lower_brier():
+    verdict = evaluate.gate_verdict(_gate_table(0.44, 0.43, 0.30, 0.40))
+    assert verdict["condition3"] is True
+
+
+def test_gate_verdict_passes_within_the_margin_only_with_better_calibration():
+    verdict = evaluate.gate_verdict(_gate_table(0.430, 0.435, 0.30, 0.25))
+    assert verdict["within_0.01"] is True
+    assert verdict["condition3"] is True
+
+
+def test_gate_verdict_fails_within_the_margin_with_worse_calibration():
+    verdict = evaluate.gate_verdict(_gate_table(0.430, 0.435, 0.25, 0.30))
+    assert verdict["condition3"] is False
+
+
+def test_gate_verdict_fails_outside_the_margin_even_with_better_calibration():
+    verdict = evaluate.gate_verdict(_gate_table(0.430, 0.445, 0.30, 0.10))
+    assert verdict["condition3"] is False
+
+
+def test_score_rejects_missing_win_probabilities():
+    P = pd.DataFrame([[np.nan, 0.5]], index=["N.01"], columns=["BN", "PH"])
+    pred = pd.DataFrame([[0.5, 0.5]], index=["N.01"], columns=["BN", "PH"])
+    actual = pd.DataFrame([[0.0, 1.0]], index=["N.01"], columns=["BN", "PH"])
+    with pytest.raises(ValueError, match="missing"):
+        evaluate.score(P, pred, actual)
+
+
+def test_calibration_rejects_missing_win_probabilities():
+    with pytest.raises(ValueError, match="missing"):
+        evaluate.calibration(np.array([[np.nan, 0.5]]), np.array([1]))

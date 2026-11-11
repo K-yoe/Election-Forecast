@@ -40,6 +40,9 @@ def score(P: pd.DataFrame, pred: pd.DataFrame, actual: pd.DataFrame, seats: list
     The winner of a seat is the bloc with the largest actual share.
     """
     for name, df in (("P", P), ("pred", pred)):
+        if df.isna().any().any():
+            bad = df.index[df.isna().any(axis=1)].tolist()
+            raise ValueError(f"{name} has missing values in seats {bad}")
         if set(df.columns) != set(actual.columns):
             diff = sorted(set(df.columns) ^ set(actual.columns))
             raise ValueError(f"{name} and the actual results have different blocs: {diff}")
@@ -187,6 +190,8 @@ def calibration(P, winner_idx, standing=None, bins: int | None = None) -> dict:
         raise ValueError(f"win probabilities must be a 2-D seats x blocs array, got {P.shape}")
     if len(winner_idx) != len(P):
         raise ValueError(f"{len(P)} seats of probabilities but {len(winner_idx)} winners")
+    if not np.isfinite(P).all():
+        raise ValueError("win probabilities have missing or non-finite values")
     if ((P < 0) | (P > 1)).any():
         raise ValueError("win probabilities must lie in [0, 1]")
     if standing is None:
@@ -227,4 +232,33 @@ def calibration(P, winner_idx, standing=None, bins: int | None = None) -> dict:
         "expected_calibration_error": ece / n,
         "n_cells": int(n),
         "bins": bins,
+    }
+
+
+GATE_RUNG3 = "3 ethnic swing (NNLS)"
+GATE_RUNG4 = "4 bayes, common sigma"
+
+
+def gate_verdict(table: pd.DataFrame) -> dict:
+    """PLAN T10 condition 3 on the pre-registered gate table.
+
+    Rung 4 passes if its Brier is no worse than rung 3's, or within 0.01 of it with
+    the better calibration (config/backtest.yaml, `gate.pass_if` and
+    `gate.calibration.tie_break`). Non-finite scores raise rather than quietly
+    failing the condition.
+    """
+    scores = table[["brier", "reliability"]].to_numpy(dtype=float)
+    if not np.isfinite(scores).all():
+        raise ValueError(f"gate table has missing scores:\n{table}")
+    r3, r4 = table.loc[GATE_RUNG3], table.loc[GATE_RUNG4]
+    within = bool(r4["brier"] <= r3["brier"] + 0.01)
+    calibration_better = bool(r4["reliability"] < r3["reliability"])
+    return {
+        "r3_brier": float(r3["brier"]), "r4_brier": float(r4["brier"]),
+        "diff": float(r4["brier"] - r3["brier"]),
+        "within_0.01": within,
+        "rel3": float(r3["reliability"]), "rel4": float(r4["reliability"]),
+        "calibration_better": calibration_better,
+        "condition3": bool(r4["brier"] <= r3["brier"]
+                           or (within and calibration_better)),
     }

@@ -117,21 +117,43 @@ def _markdown_table(frame: pd.DataFrame, digits: int = 2) -> str:
 
 # ---------------------------------------------------------------- diagnostics
 
+def _pareto_series(values, seats) -> pd.Series:
+    """One Pareto k per seat: PyMC treats the Dirichlet's bloc axis as the event dim."""
+    values = np.asarray(values, dtype=float).reshape(-1)
+    if len(values) != len(seats):
+        raise ValueError(f"expected one Pareto k per seat ({len(seats)}), got {len(values)}")
+    return pd.Series(values, index=list(seats), name="pareto_k")
+
+
 def pareto_k(idata, W, Y, presence):
-    """Pareto k per seat and standing bloc, plus the threshold ArviZ 0.23 prints."""
+    """Pareto k per seat, plus the threshold ArviZ 0.23 prints."""
     import arviz as az
 
     rows, good_k = [], set()
     for pattern in bayes.likelihood_patterns(W, Y, presence, cfg=load_yaml("priors.yaml")):
         tag = "_".join(pattern.blocs)
-        loo = az.loo(idata, var_names=[f"Y_{tag}"], pointwise=True)
+        loo = az.loo(idata, var_name=f"Y_{tag}", pointwise=True)
         threshold = float(getattr(loo, "good_k", np.nan))
         if np.isfinite(threshold):
             good_k.add(threshold)
-        k = np.asarray(loo.pareto_k).reshape(len(pattern.seats), len(pattern.blocs))
-        rows.append(pd.DataFrame(k, index=list(pattern.seats), columns=list(pattern.blocs)))
+        rows.append(_pareto_series(loo.pareto_k, pattern.seats))
     table = pd.concat(rows).reindex(index=list(W.index))
     return table, (min(good_k) if good_k else None)
+
+
+def check_gate_config(gate: dict) -> None:
+    """Refuse a gate config whose registered choices this code does not implement."""
+    if gate["mechanism"] != "simulator":
+        raise ValueError(f"unsupported gate mechanism {gate['mechanism']!r}")
+    if gate["delta_from_swing"] != "match_statewide_swing":
+        raise ValueError(f"unsupported delta_from_swing {gate['delta_from_swing']!r}")
+    cal = gate["calibration"]
+    if cal["measure"] != "brier_reliability":
+        raise ValueError(f"unsupported calibration measure {cal['measure']!r}")
+    if cal["cells"] != "standing_blocs_only":
+        raise ValueError(f"unsupported calibration cells {cal['cells']!r}")
+    if not cal["lower_is_better"]:
+        raise ValueError("this code assumes calibration is lower-is-better")
 
 
 def seat_errors(W, Y, presence, mu) -> pd.Series:
@@ -178,10 +200,10 @@ def diagnostics_markdown(idata, W, Y, presence, election, prior_table, wall_time
     errors = np.concatenate(errors)
 
     k_tab, good_k = pareto_k(idata, W, Y, presence)
-    flagged = [(s, b, round(float(k_tab.at[s, b]), 2)) for s in k_tab.index for b in k_tab.columns
-               if np.isfinite(k_tab.at[s, b]) and good_k is not None and k_tab.at[s, b] > good_k]
-    above = [(s, b, round(float(k_tab.at[s, b]), 2)) for s in k_tab.index for b in k_tab.columns
-             if np.isfinite(k_tab.at[s, b]) and k_tab.at[s, b] > diag["pareto_k_list_above"]]
+    flagged = [(s, round(float(k_tab.at[s]), 2)) for s in k_tab.index
+               if np.isfinite(k_tab.at[s]) and good_k is not None and k_tab.at[s] > good_k]
+    above = [(s, round(float(k_tab.at[s]), 2)) for s in k_tab.index
+             if np.isfinite(k_tab.at[s]) and k_tab.at[s] > diag["pareto_k_list_above"]]
     sigma = bayes.seat_residual_sigma(Y, mu, presence)
 
     signed = seat_errors(W, Y, presence, mu)
@@ -249,10 +271,10 @@ def diagnostics_markdown(idata, W, Y, presence, election, prior_table, wall_time
         "",
         f"Threshold ArviZ prints (`good_k`): {good_k if good_k is None else round(good_k, 3)}.",
         "",
-        f"Cells above it: {len(flagged)}"
-        + (": " + "; ".join(f"{s}/{b} k={k}" for s, b, k in flagged) if flagged else "."),
-        f"Cells above {diag['pareto_k_list_above']}: {len(above)}"
-        + (": " + "; ".join(f"{s}/{b} k={k}" for s, b, k in above) if above else "."),
+        f"Seats above it: {len(flagged)}"
+        + (": " + "; ".join(f"{s} k={k}" for s, k in flagged) if flagged else "."),
+        f"Seats above {diag['pareto_k_list_above']}: {len(above)}"
+        + (": " + "; ".join(f"{s} k={k}" for s, k in above) if above else "."),
         "",
         "## Seat residual SD for the simulator",
         "",
@@ -276,12 +298,13 @@ def _w_bar(W, weights) -> pd.Series:
 def gate_comparison(idata_base, W, Y_target, presence_target) -> tuple[pd.DataFrame, dict]:
     """Score rungs 3 and 4 through the pre-registered gate mechanism."""
     cfg = load_yaml("backtest.yaml")
-    bt = cfg["backtests"]["SE-14_to_SE-15"]
     gate = cfg["gate"]
+    check_gate_config(gate)
+    bt = cfg["backtests"][gate["backtest"]]
     ballots, stats = ingest.load_ballots(), ingest.load_stats()
-    base = remap.bloc_shares(ballots, stats, BACKTEST_BASE).reindex(W.index)
-    actual = remap.bloc_shares(ballots, stats, BACKTEST_TARGET).reindex(W.index)
-    weights = valid_votes(BACKTEST_BASE)
+    base = remap.bloc_shares(ballots, stats, bt["base"]).reindex(W.index)
+    actual = remap.bloc_shares(ballots, stats, bt["target"]).reindex(W.index)
+    weights = valid_votes(bt["base"])
     swing = pd.Series(bt["statewide_swing"], dtype=float)
     affected = [g for g, share in bt["swing_from_groups"].items() if share > 0]
     w_bar = _w_bar(W, weights)
@@ -299,8 +322,10 @@ def gate_comparison(idata_base, W, Y_target, presence_target) -> tuple[pd.DataFr
     S4_mean = pd.DataFrame(S4_draws.mean(axis=0), index=list(demographics.GROUPS),
                            columns=list(remap.BLOCS))
     delta4 = simulate.solve_group_swing(S4_mean, swing, w_bar, groups=affected)
-    own4 = bayes.seat_residual_sigma(
-        Y_target, posterior_mu(idata_base, W), remap.bloc_presence(ballots, BACKTEST_BASE).reindex(W.index))
+    # Rung 4's fitted sigma comes from its own (2018) fit only: using 2021 shares here
+    # would put the target election's results inside a scored quantity.
+    _, Y_base, presence_base = fit_inputs(bt["base"])
+    own4 = bayes.seat_residual_sigma(Y_base, posterior_mu(idata_base, W), presence_base)
     shares4_common = simulate.rung_shares(base, W, presence_target, S4_draws, delta4,
                                           sigma=common, draws=draws, seed=seed)
     shares4_own = simulate.rung_shares(base, W, presence_target, S4_draws, delta4,
@@ -312,7 +337,7 @@ def gate_comparison(idata_base, W, Y_target, presence_target) -> tuple[pd.DataFr
     for label, shares in (("3 ethnic swing (NNLS)", shares3),
                           ("4 bayes, common sigma", shares4_common),
                           ("4 bayes, own sigma", shares4_own)):
-        P = pd.DataFrame(simulate.win_fractions(shares), index=W.index, columns=list(remap.BLOCS))
+        P = simulate.win_fractions(shares, index=W.index)
         pred = pd.DataFrame(shares.mean(axis=0), index=W.index, columns=list(remap.BLOCS))
         models[label] = (P, pred)
         score = evaluate.score(P, pred, actual)
@@ -328,21 +353,8 @@ def gate_comparison(idata_base, W, Y_target, presence_target) -> tuple[pd.DataFr
     table = pd.DataFrame.from_dict(rows, orient="index")
     table.index.name = "rung"
     return table, {"draws": draws, "seed": seed, "own_sigma": own4, "affected": affected,
-                   "delta3": delta3, "delta4": delta4, "S3": S3, "S4_mean": S4_mean}
-
-
-def gate_verdict(table: pd.DataFrame) -> dict:
-    """PLAN T10 conditions, applied to the pre-registered comparison."""
-    r3 = table.loc["3 ethnic swing (NNLS)"]
-    r4 = table.loc["4 bayes, common sigma"]
-    within = r4["brier"] <= r3["brier"] + 0.01
-    passed = bool(r4["brier"] <= r3["brier"]
-                  or (within and r4["reliability"] < r3["reliability"]))
-    return {"r3_brier": float(r3["brier"]), "r4_brier": float(r4["brier"]),
-            "diff": float(r4["brier"] - r3["brier"]), "within_0.01": bool(within),
-            "rel3": float(r3["reliability"]), "rel4": float(r4["reliability"]),
-            "calibration_better": bool(r4["reliability"] < r3["reliability"]),
-            "condition3": passed}
+                   "delta3": delta3, "delta4": delta4, "S3": S3, "S4_mean": S4_mean,
+                   "models": models, "actual": actual}
 
 
 # ---------------------------------------------------------------- commands
@@ -352,6 +364,7 @@ def _fit(election: str, trace, cores: int, reuse: bool, label: str):
     weights = valid_votes(election)
     print(f"== prior predictive check before the fit ({YEARS[election]}) ==")
     prior_table = prior_predictive_check(W, weights, election)
+    prior_table.to_csv(OUT / f"prior_predictive{label}.csv", float_format="%.4f")
     print(prior_table.round(2).to_string())
     if election == MAIN_ELECTION and not (prior_table.covered.all() and prior_table.width_ok.all()):
         print("\nFAILED: the priors do not cover the 2021 result, or are absurdly wide.")
@@ -405,7 +418,7 @@ def main(argv=None) -> int:
     W, Y_target, presence_target = fit_inputs(BACKTEST_TARGET)
     idata_base = az.from_netcdf(base_trace)
     table, extra = gate_comparison(idata_base, W, Y_target, presence_target)
-    verdict = gate_verdict(table)
+    verdict = evaluate.gate_verdict(table)
     BACKTEST_OUT.mkdir(parents=True, exist_ok=True)
     table.to_csv(BACKTEST_OUT / "bayes_gate.csv", float_format="%.6f")
 
@@ -426,6 +439,18 @@ def main(argv=None) -> int:
           f"vs rung4 {verdict['rel4']:.4f} -> calibration better: {verdict['calibration_better']}")
     print(f"  condition 3 passes: {verdict['condition3']}")
     print(f"\nwrote {(BACKTEST_OUT / 'bayes_gate.csv').relative_to(ingest.ROOT)}")
+
+    # T9 also asks for rung 4 in the same results table as rungs 0-3. Its mechanism
+    # differs from rungs 0-2 (simulator vs point shares plus noise), which is exactly
+    # why the gate above exists; this table is for comparison, not for the decision.
+    data = evaluate.load_backtest("SE-14_to_SE-15")
+    baseline = evaluate.baseline_backtest(data)
+    models = dict(baseline["models"])
+    models["4 bayes, own sigma"] = extra["models"]["4 bayes, own sigma"]
+    combined = evaluate.score_table(models, data["actual"], subsets={"swing": data["swing_seats"]})
+    path = BACKTEST_OUT / "baselines_2018_2021_with_rung4.csv"
+    combined.to_csv(path, float_format="%.6f")
+    print(f"wrote {path.relative_to(ingest.ROOT)} (rungs 0-3 plus rung 4 at its own sigma)")
     return 0
 
 

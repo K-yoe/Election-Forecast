@@ -173,3 +173,12 @@ def test_win_fractions_is_the_share_of_draws_each_bloc_leads(W):
     assert list(P.columns) == BLOCS
     _close(P.iloc[0], [2 / 3, 1 / 3, 0.0, 0.0])
     _close(P.iloc[1], [0.0, 2 / 3, 1 / 3, 0.0])
+
+
+def test_win_fractions_labels_the_seats_it_is_given():
+    shares = np.array([[[0.5, 0.5, 0.0, 0.0]], [[0.2, 0.8, 0.0, 0.0]]])
+    default = simulate.win_fractions(shares)
+    assert list(default.index) == [0]
+    labelled = simulate.win_fractions(shares, index=pd.Index(["N.07"], name="dun_code"))
+    assert list(labelled.index) == ["N.07"]
+    _close(labelled.iloc[0], default.iloc[0])
