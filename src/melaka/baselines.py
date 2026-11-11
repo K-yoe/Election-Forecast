@@ -86,6 +86,9 @@ def group_support_nnls(W: pd.DataFrame, Y: pd.DataFrame) -> pd.DataFrame:
         raise ValueError("Y is missing seats that W has")
     S = np.column_stack([nnls(W.to_numpy(dtype=float), Y[k].to_numpy(dtype=float))[0] for k in Y.columns])
     S = pd.DataFrame(S, index=W.columns, columns=Y.columns)
+    empty = S.index[S.sum(axis=1) <= 0].tolist()
+    if empty:
+        raise ValueError(f"NNLS found no support at all for groups {empty}")
     return S.div(S.sum(axis=1), axis=0)
 
 
@@ -106,7 +109,11 @@ def group_swing(swing: pd.Series, w_bar: pd.Series, from_groups: pd.Series) -> p
 
 def cap_group_swing(delta: pd.DataFrame, S: pd.DataFrame) -> pd.DataFrame:
     """Shrink a group's swing so that no bloc's support in that group goes below zero."""
-    S = S.reindex(index=delta.index, columns=delta.columns)
+    missing_blocs = [k for k in delta.columns if k not in S.columns]
+    missing_groups = [g for g in delta.index if g not in S.index]
+    if missing_blocs or missing_groups:
+        raise ValueError(f"group support has no blocs {missing_blocs} or groups {missing_groups}")
+    S = S.loc[delta.index, delta.columns]
     losing = delta < 0
     room = (S / -delta).where(losing)            # how much of the swing each loss can absorb
     factor = room.min(axis=1).clip(upper=1.0).fillna(1.0)
@@ -133,8 +140,13 @@ def apply_presence(shares: pd.DataFrame, presence: pd.DataFrame) -> pd.DataFrame
 
 def win_probabilities(shares: pd.DataFrame, sigma: float, draws: int, seed: int,
                       presence: pd.DataFrame | None = None) -> pd.DataFrame:
-    """Share of noisy draws each bloc wins: N(0, sigma) noise per seat and bloc."""
+    """Share of noisy draws each bloc wins: N(0, sigma) noise per seat and bloc.
+
+    Noise is drawn in dun_code order, so the result does not depend on row order.
+    """
     _check_finite(shares)
+    order = shares.index
+    shares = shares.sort_index()
     rng = np.random.default_rng(seed)
     noisy = shares.to_numpy(dtype=float) + sigma * rng.standard_normal((draws, *shares.shape))
     if presence is not None:
@@ -142,7 +154,7 @@ def win_probabilities(shares: pd.DataFrame, sigma: float, draws: int, seed: int,
         noisy = np.where(standing, noisy, -np.inf)
     lead = noisy.argmax(axis=2)                                   # draws x seats
     wins = (lead[:, :, None] == np.arange(shares.shape[1])).mean(axis=0)
-    return pd.DataFrame(wins, index=shares.index, columns=shares.columns)
+    return pd.DataFrame(wins, index=shares.index, columns=shares.columns).loc[order]
 
 
 def run_rungs(base: pd.DataFrame, W: pd.DataFrame, weights: pd.Series, swing: pd.Series,

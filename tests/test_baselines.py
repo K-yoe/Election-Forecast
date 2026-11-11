@@ -264,3 +264,28 @@ def test_win_probabilities_rejects_nan_shares(base):
     bad.loc["N.02", "OTHER"] = np.nan
     with pytest.raises(ValueError, match="N.02"):
         baselines.win_probabilities(bad, sigma=0.05, draws=10, seed=1)
+
+
+# ---------- T9 readiness (Day 2 review) ----------
+
+def test_cap_group_swing_rejects_a_bloc_missing_from_group_support():
+    delta = pd.DataFrame([[0.0, -0.2, 0.2, 0.0]], index=["MALAY"], columns=BLOCS)
+    S = pd.DataFrame([[0.5, 0.1, 0.4]], index=["MALAY"], columns=["BN", "PH", "PN"])  # no OTHER
+    with pytest.raises(ValueError, match="OTHER"):
+        baselines.cap_group_swing(delta, S)
+
+
+def test_nnls_rejects_a_group_with_no_estimated_support():
+    W = pd.DataFrame([[1.0, 0.0], [1.0, 0.0]], index=["N.01", "N.02"], columns=["MALAY", "CHINESE"])
+    Y = pd.DataFrame([[0.6, 0.4], [0.5, 0.5]], index=W.index, columns=["BN", "PH"])
+    with pytest.raises(ValueError, match="CHINESE"):
+        baselines.group_support_nnls(W, Y)
+
+
+def test_win_probabilities_do_not_depend_on_row_order():
+    shares = _frame([[0.40, 0.35, 0.25, 0.0], [0.30, 0.36, 0.34, 0.0], [0.5, 0.45, 0.05, 0.0]],
+                    index=["N.01", "N.02", "N.03"])
+    a = baselines.win_probabilities(shares, sigma=0.05, draws=500, seed=9)
+    b = baselines.win_probabilities(shares.iloc[[2, 0, 1]], sigma=0.05, draws=500, seed=9)
+    assert list(b.index) == ["N.03", "N.01", "N.02"]   # keeps the caller's order
+    pd.testing.assert_frame_equal(a, b.loc[a.index])

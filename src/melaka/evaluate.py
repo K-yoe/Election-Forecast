@@ -40,6 +40,9 @@ def score(P: pd.DataFrame, pred: pd.DataFrame, actual: pd.DataFrame, seats: list
     The winner of a seat is the bloc with the largest actual share.
     """
     for name, df in (("P", P), ("pred", pred)):
+        if set(df.columns) != set(actual.columns):
+            diff = sorted(set(df.columns) ^ set(actual.columns))
+            raise ValueError(f"{name} and the actual results have different blocs: {diff}")
         if set(df.index) != set(actual.index):
             diff = sorted(set(df.index) ^ set(actual.index))
             raise ValueError(f"{name} and the actual results cover different seats: {diff}")
@@ -92,11 +95,11 @@ def check_backtest_config(bt: dict) -> None:
         raise ValueError(f"swing_from_groups names unknown groups {sorted(unknown)}")
 
 
-def load_backtest(name: str) -> dict:
-    """Inputs for a backtest named in config/backtest.yaml.
+def prediction_inputs(name: str) -> dict:
+    """Everything a prediction may use for a backtest in config/backtest.yaml.
 
-    Predictions may use everything here except `actual`, which is for scoring only.
-    `presence` comes from the target election's nomination list, not its results.
+    Nothing here reads the target election's votes, results or turnout:
+    `presence` comes from its nomination list only.
     """
     cfg = load_yaml("backtest.yaml")
     bt = cfg["backtests"][name]
@@ -106,7 +109,6 @@ def load_backtest(name: str) -> dict:
     return {
         "name": name,
         "base": remap.bloc_shares(ballots, stats, bt["base"]),
-        "actual": remap.bloc_shares(ballots, stats, bt["target"]),
         "presence": remap.bloc_presence(ballots, bt["target"]),
         "W": demographics.electorate_shares(demographics.load_demographics()),
         "weights": valid,
@@ -115,6 +117,14 @@ def load_backtest(name: str) -> dict:
         "noise": dict(cfg["seat_noise"]),
         "swing_seats": list(cfg["swing_seats"]),
     }
+
+
+def load_backtest(name: str) -> dict:
+    """prediction_inputs plus `actual`, the target results, used for scoring only."""
+    data = prediction_inputs(name)
+    target = load_yaml("backtest.yaml")["backtests"][name]["target"]
+    data["actual"] = remap.bloc_shares(ingest.load_ballots(), ingest.load_stats(), target)
+    return data
 
 
 def seat_table(models: dict, actual: pd.DataFrame) -> pd.DataFrame:
@@ -143,6 +153,7 @@ def baseline_backtest(data: dict) -> dict:
         for name, pred in rungs["shares"].items()
     }
     return {
+        "models": models,
         "table": score_table(models, data["actual"], subsets={"swing": data["swing_seats"]}),
         "seats": seat_table(models, data["actual"]),
         "group_support": rungs["group_support"],

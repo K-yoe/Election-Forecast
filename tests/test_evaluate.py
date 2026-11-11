@@ -147,7 +147,6 @@ def test_backtest_inputs_cover_28_seats_and_use_base_election_weights(data):
     # weights are the 2018 valid votes, never 2021 turnout
     stats = ingest.load_stats().set_index(["election", "dun_code"]).votes_valid
     assert data["weights"].sort_index().tolist() == stats.loc["SE-14"].sort_index().tolist()
-    assert data["weights"].sum() != stats.loc["SE-15"].sum()
     assert data["actual"].idxmax(axis=1).value_counts().to_dict() == {"BN": 21, "PH": 5, "PN": 2}
 
 
@@ -212,3 +211,50 @@ def test_backtest_config_rejects_an_unknown_bloc():
 def test_backtest_config_rejects_an_unknown_group():
     with pytest.raises(ValueError, match="MALAYS"):
         evaluate.check_backtest_config(_bt(swing_from_groups={"MALAYS": 1.0}))
+
+
+# ---------- T9 readiness and a loader-level leakage test (Day 2 review) ----------
+
+def test_score_rejects_probabilities_with_different_blocs(forecast):
+    P, pred, actual = forecast
+    P5 = P.assign(BERSAMA=0.0)
+    with pytest.raises(ValueError, match="BERSAMA"):
+        evaluate.score(P5, pred, actual)
+
+
+def test_backtest_returns_the_models_so_another_rung_can_join_the_table(data, result):
+    models = result["models"]
+    assert list(models) == list(result["table"].index)
+    P, pred = models["3 ethnic swing"]
+    assert P.shape == pred.shape == (28, 4)
+    rebuilt = evaluate.score_table(models, data["actual"], subsets={"swing": data["swing_seats"]})
+    pd.testing.assert_frame_equal(rebuilt, result["table"])
+
+
+def test_scrambling_2021_votes_and_turnout_does_not_change_predictions(monkeypatch, result):
+    real_ballots, real_stats = ingest.load_ballots, ingest.load_stats
+    rng = np.random.default_rng(0)
+
+    def ballots():
+        b = real_ballots()
+        se15 = b.election == "SE-15"
+        b.loc[se15, "votes"] = rng.permutation(b.loc[se15, "votes"].to_numpy())  # nominations kept
+        b.loc[se15, "result"] = "lost"
+        return b
+
+    def stats():
+        s = real_stats()
+        se15 = s.election == "SE-15"
+        for col in ("ballots_issued", "votes_valid", "voters_total"):
+            s.loc[se15, col] = rng.permutation(s.loc[se15, col].to_numpy())
+        s.loc[se15, "voter_turnout"] = 99.0
+        return s
+
+    monkeypatch.setattr(ingest, "load_ballots", ballots)
+    monkeypatch.setattr(ingest, "load_stats", stats)
+    inputs = evaluate.prediction_inputs("SE-14_to_SE-15")   # must not need any 2021 result
+    assert "actual" not in inputs
+    rungs = baselines.run_rungs(inputs["base"], inputs["W"], inputs["weights"], inputs["swing"],
+                                inputs["from_groups"], inputs["presence"])
+    for name, pred in rungs["shares"].items():
+        pd.testing.assert_frame_equal(pred, result["models"][name][1])
