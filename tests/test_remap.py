@@ -178,3 +178,18 @@ def test_zero_valid_votes_raises():
     votes = pd.DataFrame({"BN": [0], "PH": [0], "PN": [0], "OTHER": [0]}, index=["N.01"])
     with pytest.raises(ValueError, match="votes_valid"):
         remap.shares_from_votes(votes, pd.Series([0], index=["N.01"]))
+
+# ---------- guard the lambda shape (Day 4 open item) ----------
+
+def test_remap_rejects_one_lambda_per_seat():
+    shares = pd.DataFrame([[0.5, 0.4, 0.1, 0.0]] * 3,
+                          index=["N.01", "N.02", "N.03"], columns=["BN", "PH", "PN", "OTHER"])
+    with pytest.raises(ValueError, match="per seat"):
+        remap.remap_to_2026(shares, np.array([0.1, 0.2, 0.3]))
+
+
+def test_remap_accepts_one_lambda_per_draw():
+    shares = np.broadcast_to(np.array([[0.5, 0.4, 0.1, 0.0]] * 3), (2, 3, 4)).copy()
+    out = remap.remap_to_2026(shares, np.array([0.3, 0.7]))
+    assert out.shape == (2, 3, 5)
+    np.testing.assert_allclose(out[..., 0], np.broadcast_to(0.5 + np.array([0.3, 0.7])[:, None] * 0.1, (2, 3)))

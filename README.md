@@ -8,8 +8,8 @@ The full method and task list are in [docs/PLAN.md](docs/PLAN.md). Judgement cal
 
 - [x] Day 1: data foundation (T1 to T4)
 - [x] Day 2: demographics, baselines, backtest (T5 to T7)
-- [ ] Day 3: Bayesian model and quality gate (T8 to T10)
-- [ ] Day 4: simulation, report, freeze (T11 to T13)
+- [x] Day 3: Bayesian model and quality gate (T8 to T10); the Bayesian rung passed the pre-registered gate
+- [ ] Day 4: simulation and report done (T11, T12); freeze (T13) not yet run
 
 ## Setup
 
@@ -35,4 +35,14 @@ Five camps for 2026, each given the same neutral treatment in all outputs: `MUAF
 
 ## Limitations and disclosure
 
-To be completed before the freeze (see Sections 11 and 12 of the plan).
+- **Small sample.** About 56 boundary-consistent seat results across three different coalition systems, and only one Melaka backtest (2018 to 2021) shares today's boundaries. The backtest is a sanity check, not proof.
+- **Ethnic composition is mostly a census proxy, not the voter roll.** The DOSM census covers citizens of all ages; only three seats carry voter-roll figures. The census overstates the Malay share of voters in mixed seats by 6 to 12 points against those three roll figures. Fast-growing seats such as Paya Rumput, where the electorate grew about 76% since 2021, are the most exposed.
+- **Ecological inference overstates how sharply groups split.** The Chinese estimates come out near-total for PH, which is the known over-sharpening of this method; the Indian estimates are weakly identified at about 5.7% of voters and carry very wide intervals.
+- **The electorate changed.** 2021 was a low-turnout election at 65.85% before Undi18 and automatic registration, and the electorate has grown about 39%. One set of group shares is used for every year.
+- **No Melaka-specific opinion poll.** The scenario parameters carry the forecast, and the tornado chart in `outputs/forecast/tornado.png` shows how much each assumption matters. In this run the scenario choice dominated and no single parameter moved the majority probability.
+- **The intervals do not include model error.** They combine posterior uncertainty, scenario uncertainty and seat noise. They do not include the possibility that the model is wrong: in the 2018 to 2021 backtest the expected seat error was about 12.5 seats, which is far wider than the reported intervals. Treat the probabilities as conditional on the model.
+- **Postal voters** (military and police) cluster in seats such as Sungai Udang.
+
+**Disclosure.** This project was produced in a parliamentary office. That affiliation should be disclosed in any write-up and the project is kept separate from office channels so that it is not read as an office or party position. Every camp gets the same neutral treatment and the same presentation in all outputs.
+
+**Publication timing.** It was not established whether Malaysian law or SPR rules restrict publishing election forecasts during the campaign or on polling day. Until that is checked, the forecast stays private in the tagged commit and is published, with its hash, only after polls close on 14 November 2026.

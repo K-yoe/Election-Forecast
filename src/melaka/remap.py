@@ -78,6 +78,24 @@ def bloc_shares(ballots: pd.DataFrame, stats: pd.DataFrame, election: str,
     return shares_from_votes(votes, valid, zero_adjust=zero_adjust)
 
 
+def _lambda_array(lam, arr: np.ndarray) -> np.ndarray:
+    """Coerce lambda to something that means what the caller intended.
+
+    One value applies to every seat. One value per draw is accepted when the shares
+    carry a leading draw axis. A lambda per *seat* is refused: it broadcasts silently
+    against a seats x blocs table and would pair every seat with its own draw, which
+    is never what the forecast wants.
+    """
+    lam = np.asarray(lam, dtype=float)
+    if lam.size == 1:
+        return lam
+    if arr.ndim > 2 and lam.size == arr.shape[0]:
+        return lam.reshape((arr.shape[0],) + (1,) * (arr.ndim - 2))
+    raise ValueError(
+        f"lambda must be one value, or one per draw when the shares carry a draw axis; "
+        f"a lambda per seat is not supported (shares {arr.shape}, lambda {lam.shape})")
+
+
 def remap_to_2026(shares, lam):
     """2021 blocs [BN, PH, PN, OTHER] -> 2026 camps (PLAN Section 3.3).
 
@@ -89,13 +107,15 @@ def remap_to_2026(shares, lam):
     array whose last axis is the camps in CAMPS order). lam broadcasts against
     shares[..., 0], e.g. lam[:, None] for draws x seats x blocs.
     """
-    lam = np.asarray(lam, dtype=float)
-    if np.isnan(lam).any() or (lam < 0).any() or (lam > 1).any():
+    for_validation = np.asarray(lam, dtype=float)
+    if np.isnan(for_validation).any() or (for_validation < 0).any() or (for_validation > 1).any():
         raise ValueError("lambda must be in [0, 1]")
     if isinstance(shares, pd.DataFrame):
-        out = _remap(shares[list(BLOCS)].to_numpy(dtype=float), lam)
+        values = shares[list(BLOCS)].to_numpy(dtype=float)
+        out = _remap(values, _lambda_array(lam, values))
         return pd.DataFrame(out, index=shares.index, columns=list(CAMPS))
-    return _remap(np.asarray(shares, dtype=float), lam)
+    values = np.asarray(shares, dtype=float)
+    return _remap(values, _lambda_array(lam, values))
 
 
 def _remap(arr: np.ndarray, lam: np.ndarray) -> np.ndarray:

@@ -36,6 +36,17 @@
 - Lean: 3 seats
 - Likely: 2 seats
 
+## Seats where one lambda may misstate the 2021 PN vote
+
+In these two seats the 2021 PN vote was Bersatu's. The forecast applies
+the same statewide lambda as everywhere else and reports them separately
+rather than inventing a second unregistered assumption.
+
+| Seat | P(MUAFAKAT) | P(PH) | P(BERSATU) |
+|---|---|---|---|
+| N.11 | 96.7% | 0.0% | 3.3% |
+| N.24 | 76.2% | 0.0% | 23.4% |
+
 ## Seat table
 
 | Seat | Stands | P(MUAFAKAT) | P(PH) | P(BERSATU) | P(BERSAMA) | P(OTHER) | Leader | P | Rating |

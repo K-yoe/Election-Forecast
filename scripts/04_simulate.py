@@ -197,6 +197,17 @@ def main(argv=None) -> int:
         summary += ["", "## Ratings", ""]
         for label, count in ratings.items():
             summary.append(f"- {label}: {int(count)} seats")
+        review_seats = simulate.scenario_config().get("lambda_review", {}).get("seats", [])
+        if review_seats:
+            summary += ["", "## Seats where one lambda may misstate the 2021 PN vote", "",
+                        "In these two seats the 2021 PN vote was Bersatu's. The forecast applies",
+                        "the same statewide lambda as everywhere else and reports them separately",
+                        "rather than inventing a second unregistered assumption.", "",
+                        "| Seat | P(MUAFAKAT) | P(PH) | P(BERSATU) |", "|---|---|---|---|"]
+            for seat in review_seats:
+                row = table.loc[seat]
+                summary.append(f"| {seat} | {100 * row['P_MUAFAKAT']:.1f}% | "
+                               f"{100 * row['P_PH']:.1f}% | {100 * row['P_BERSATU']:.1f}% |")
         summary += ["", "## Seat table", "", report.seat_table_markdown(table),
                     "", "## Assumption sensitivity", "",
                     "Tornado chart: `tornado.png`. P(MUAFAKAT reaches 15) is "
