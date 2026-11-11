@@ -2,14 +2,15 @@
 
 A probabilistic forecast of the 28 Melaka state assembly (DUN) seats for polling day, 14 November 2026. For each seat it estimates the probability that each camp wins, and from that the distribution of seats won and the probability that any camp reaches the 15-seat majority.
 
-The full method and task list are in [docs/PLAN.md](docs/PLAN.md). Judgement calls are logged in [docs/decisions.md](docs/decisions.md).
+The full method and task list are in [docs/PLAN.md](docs/PLAN.md). Judgement calls, errata and review outcomes are logged in [docs/decisions.md](docs/decisions.md); a resumption summary is in [docs/PROJECT_MEMORY.md](docs/PROJECT_MEMORY.md). The forecast itself is [outputs/forecast/REPORT.md](outputs/forecast/REPORT.md) with [METHODS.md](outputs/forecast/METHODS.md).
 
 ## Status
 
 - [x] Day 1: data foundation (T1 to T4)
 - [x] Day 2: demographics, baselines, backtest (T5 to T7)
-- [x] Day 3: Bayesian model and quality gate (T8 to T10); the Bayesian rung passed the pre-registered gate
-- [ ] Day 4: simulation and report done (T11, T12); freeze (T13) not yet run
+- [x] Day 3: Bayesian model and quality gate (T8 to T10). The Bayesian rung was selected by the pre-registered gate; note that the deciding margin is inside the simulation noise and the rung-3 score does not depend on the estimated group support under the registered swing (see the two errata in `docs/decisions.md`).
+- [x] Day 4: simulator and report (T11, T12). Headline: MUAFAKAT 23.1 expected seats, PH 4.6, P(MUAFAKAT >= 15) = 99.5%, conditional on the model.
+- [ ] Freeze (T13): `scripts/04_simulate.py --draws 10000 --seed 2026 --report --out outputs/forecast_frozen`, sha256, commit, tag `v-forecast-2026-11-13`.
 
 ## Setup
 
