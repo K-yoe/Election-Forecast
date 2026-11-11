@@ -17,7 +17,22 @@ from scipy.optimize import nnls
 TOL = 1e-9
 
 
+def _check_finite(shares: pd.DataFrame) -> None:
+    bad = shares.isna()
+    if bad.any().any():
+        raise ValueError(f"missing values in seats {shares.index[bad.any(axis=1)].tolist()}, "
+                         f"blocs {shares.columns[bad.any(axis=0)].tolist()}")
+
+
+def _swing_for(base: pd.DataFrame, swing: pd.Series) -> pd.Series:
+    missing = [k for k in base.columns if k not in swing.index]
+    if missing:
+        raise ValueError(f"statewide swing has no value for blocs {missing}")
+    return swing.reindex(base.columns)
+
+
 def _renormalise(shares: pd.DataFrame) -> pd.DataFrame:
+    _check_finite(shares)
     shares = shares.clip(lower=0.0)
     total = shares.sum(axis=1)
     if (total <= 0).any():
@@ -45,13 +60,14 @@ def previous_winner_holds(base: pd.DataFrame) -> pd.DataFrame:
 
 def uniform_swing(base: pd.DataFrame, swing: pd.Series) -> pd.DataFrame:
     """Rung 1: add the statewide swing (target minus base) to every seat."""
-    return _renormalise(base.add(swing.reindex(base.columns), axis=1))
+    return _renormalise(base.add(_swing_for(base, swing), axis=1))
 
 
 def proportional_swing(base: pd.DataFrame, swing: pd.Series, weights: pd.Series) -> pd.DataFrame:
     """Rung 2: scale each bloc by its statewide target / statewide base ratio."""
+    swing = _swing_for(base, swing)
     state_base = statewide(base, weights)
-    state_target = state_base + swing.reindex(base.columns)
+    state_target = state_base + swing
     stuck = [k for k in base.columns if state_base[k] <= 0 and abs(swing[k]) > TOL]
     if stuck:
         raise ValueError(f"proportional swing cannot move blocs with no base share anywhere: {stuck}")
@@ -118,6 +134,7 @@ def apply_presence(shares: pd.DataFrame, presence: pd.DataFrame) -> pd.DataFrame
 def win_probabilities(shares: pd.DataFrame, sigma: float, draws: int, seed: int,
                       presence: pd.DataFrame | None = None) -> pd.DataFrame:
     """Share of noisy draws each bloc wins: N(0, sigma) noise per seat and bloc."""
+    _check_finite(shares)
     rng = np.random.default_rng(seed)
     noisy = shares.to_numpy(dtype=float) + sigma * rng.standard_normal((draws, *shares.shape))
     if presence is not None:

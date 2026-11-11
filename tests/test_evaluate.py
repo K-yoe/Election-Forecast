@@ -183,3 +183,32 @@ def test_predictions_do_not_change_when_the_target_results_do(data, result):
 def test_backtest_is_reproducible(data, result):
     again = evaluate.baseline_backtest(data)
     pd.testing.assert_frame_equal(again["table"], result["table"])
+
+
+# ---------- backtest config must name every bloc and only known groups (Day 2 review) ----------
+
+def _bt(**over):
+    bt = {"statewide_swing": {"BN": 0.0, "PH": -0.1, "PN": 0.1, "OTHER": 0.0},
+          "swing_from_groups": {"MALAY": 1.0, "CHINESE": 0.0, "INDIAN": 0.0}}
+    bt.update(over)
+    return bt
+
+
+def test_backtest_config_accepts_a_complete_swing():
+    evaluate.check_backtest_config(_bt())
+
+
+def test_backtest_config_rejects_a_swing_missing_a_bloc():
+    with pytest.raises(ValueError, match="OTHER"):
+        evaluate.check_backtest_config(_bt(statewide_swing={"BN": 0.0, "PH": -0.1, "PN": 0.1}))
+
+
+def test_backtest_config_rejects_an_unknown_bloc():
+    with pytest.raises(ValueError, match="PNN"):
+        evaluate.check_backtest_config(
+            _bt(statewide_swing={"BN": 0.0, "PH": -0.1, "PNN": 0.1, "OTHER": 0.0}))
+
+
+def test_backtest_config_rejects_an_unknown_group():
+    with pytest.raises(ValueError, match="MALAYS"):
+        evaluate.check_backtest_config(_bt(swing_from_groups={"MALAYS": 1.0}))

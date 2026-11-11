@@ -243,3 +243,24 @@ def test_swing_seat_codes_are_the_seats_named_in_the_plan(cfg):
         "Rembia", "Gadek", "Machap Jaya", "Durian Tunggal", "Paya Rumput",
         "Kelebang", "Pengkalan Batu", "Duyong", "Telok Mas", "Bemban",
     ]
+
+
+# ---------- a missing swing key must fail loudly (Day 2 review) ----------
+
+def test_uniform_swing_rejects_a_swing_missing_a_bloc(base):
+    swing = pd.Series({"BN": 0.0, "PH": -0.10, "PN": 0.10})  # OTHER left out
+    with pytest.raises(ValueError, match="OTHER"):
+        baselines.uniform_swing(base, swing)
+
+
+def test_proportional_swing_rejects_a_swing_missing_a_bloc(base, weights):
+    swing = pd.Series({"BN": 0.0, "PH": -0.10, "PN": 0.10})
+    with pytest.raises(ValueError, match="OTHER"):
+        baselines.proportional_swing(base, swing, weights)
+
+
+def test_win_probabilities_rejects_nan_shares(base):
+    bad = base.copy()
+    bad.loc["N.02", "OTHER"] = np.nan
+    with pytest.raises(ValueError, match="N.02"):
+        baselines.win_probabilities(bad, sigma=0.05, draws=10, seed=1)

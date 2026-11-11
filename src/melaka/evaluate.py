@@ -79,6 +79,19 @@ def score_table(models: dict, actual: pd.DataFrame, subsets: dict[str, list[str]
     return table
 
 
+def check_backtest_config(bt: dict) -> None:
+    """Raise if a backtest's swing does not name every bloc, or names unknown groups."""
+    blocs = set(remap.BLOCS)
+    swing = set(bt["statewide_swing"])
+    if swing != blocs:
+        raise ValueError(f"statewide_swing must name exactly the blocs {sorted(blocs)}: "
+                         f"missing {sorted(blocs - swing)}, unknown {sorted(swing - blocs)}")
+    groups = set(load_yaml("demographics.yaml")["groups"]["order"])
+    unknown = set(bt["swing_from_groups"]) - groups
+    if unknown:
+        raise ValueError(f"swing_from_groups names unknown groups {sorted(unknown)}")
+
+
 def load_backtest(name: str) -> dict:
     """Inputs for a backtest named in config/backtest.yaml.
 
@@ -87,6 +100,7 @@ def load_backtest(name: str) -> dict:
     """
     cfg = load_yaml("backtest.yaml")
     bt = cfg["backtests"][name]
+    check_backtest_config(bt)
     ballots, stats = ingest.load_ballots(), ingest.load_stats()
     valid = stats[stats.election == bt["base"]].set_index("dun_code").votes_valid.sort_index()
     return {
