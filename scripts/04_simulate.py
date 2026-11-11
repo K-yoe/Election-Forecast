@@ -139,7 +139,9 @@ def main(argv=None) -> int:
         table.to_csv(path, float_format="%.3f")
         (out / "scenario_check_preview.json").write_text(json.dumps({
             "samples": args.samples, "seed": args.seed,
-            "config_scenarios_sha256": config_sha, "seat_output_written": False,
+            "config_scenarios_sha256": config_sha,
+        "trace_sha256": __import__("hashlib").sha256(Path(args.trace).read_bytes()).hexdigest(),
+        "trace_path": str(Path(args.trace).name), "seat_output_written": False,
         }, indent=2), encoding="utf-8")
         print(f"\nwrote {path} (preview only; no seat output)")
         return 0
@@ -171,6 +173,8 @@ def main(argv=None) -> int:
         "camps": list(simulate.CAMPS),
         "check_samples": args.samples, "check_seed": args.seed,
         "config_scenarios_sha256": config_sha,
+        "trace_sha256": __import__("hashlib").sha256(Path(args.trace).read_bytes()).hexdigest(),
+        "trace_path": str(Path(args.trace).name),
         "tornado_draws": 1200,
     }, indent=2), encoding="utf-8")
     print(f"\nwrote {out}/ (P_win, shares, seat counts, majority, per scenario)")
@@ -208,7 +212,7 @@ def main(argv=None) -> int:
             "PH + BERSATU is a post-election combination, not a declared coalition.",
             "",
             "**Conditional on the model.** These intervals exclude model error: in the",
-            "2018 to 2021 backtest the expected seat error was about 12.5 seats. The",
+            "2018 to 2021 backtest the expected seat counts were 12.5 seats away in",
             "forecast largely restates the 2021 combined result for the pact's parties",
             "plus the pre-registered group change, and the 0.5% non-majority mass comes",
             "from the tails of the Malay-swing prior rather than from measured 2026 risk.",

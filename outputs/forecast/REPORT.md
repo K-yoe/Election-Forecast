@@ -14,7 +14,7 @@
 PH + BERSATU is a post-election combination, not a declared coalition.
 
 **Conditional on the model.** These intervals exclude model error: in the
-2018 to 2021 backtest the expected seat error was about 12.5 seats. The
+2018 to 2021 backtest the expected seat counts were 12.5 seats away in
 forecast largely restates the 2021 combined result for the pact's parties
 plus the pre-registered group change, and the 0.5% non-majority mass comes
 from the tails of the Malay-swing prior rather than from measured 2026 risk.

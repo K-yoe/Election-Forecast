@@ -76,6 +76,22 @@ def prior_predictive_check(W, weights, election, draws=20000, seed=2026):
 
 # ---------------------------------------------------------------- summaries
 
+def diagnostic_checks(idata) -> dict:
+    """PLAN T9's thresholds, as a machine-checkable pass, not only a rendered NO."""
+    import arviz as az
+
+    diag = load_yaml("priors.yaml")["diagnostics"]
+    r_hat = float(az.rhat(idata, var_names=["S", "kappa"]).to_array().max())
+    ess = float(az.ess(idata, var_names=["S", "kappa"], method="bulk").to_array().min())
+    diverging = int(idata.sample_stats["diverging"].sum())
+    n_draws = int(np.prod(idata.sample_stats["diverging"].shape))
+    frac = diverging / n_draws
+    detail = {"r_hat": r_hat < diag["r_hat_max"], "ess_bulk": ess > diag["ess_bulk_min"],
+              "divergences": frac < diag["divergence_frac_max"]}
+    return {"r_hat": r_hat, "ess_bulk": ess, "divergence_frac": frac,
+            "pass": all(detail.values()), "detail": detail}
+
+
 def _posterior_summary(idata, var):
     """Mean and 5th/95th percentiles over all draws, for a scalar or a matrix variable."""
     da = idata.posterior[var]
@@ -414,6 +430,10 @@ def _fit(election: str, trace, cores: int, reuse: bool, label: str):
         print(f"wrote {trace.relative_to(ingest.ROOT)} in {wall:.0f} s")
 
     print("\n== diagnostics ==")
+    checks = diagnostic_checks(idata)
+    (OUT / f"diagnostics_verdict{label}.json").write_text(
+        __import__("json").dumps(checks, indent=2), encoding="utf-8")
+    print(f"quality gate: {'PASS' if checks['pass'] else 'FAIL'} {checks['detail']}")
     markdown = diagnostics_markdown(idata, W, Y, presence, election, prior_table, wall)
     path = OUT / f"diagnostics{label}.md"
     path.write_text(markdown, encoding="utf-8")
@@ -422,7 +442,8 @@ def _fit(election: str, trace, cores: int, reuse: bool, label: str):
                               OUT / f"posterior_predictive{label}.png")
     print(f"wrote {path.relative_to(ingest.ROOT)}")
     print("\n".join(markdown.splitlines()[12:20]))
-    return idata, prior_table, W, Y, presence
+    return {"idata": idata, "prior_table": prior_table, "W": W, "Y": Y,
+            "presence": presence, "checks": checks}
 
 
 def main(argv=None) -> int:
@@ -435,12 +456,18 @@ def main(argv=None) -> int:
     OUT.mkdir(parents=True, exist_ok=True)
 
     if args.command == "main":
-        idata, *_ = _fit(MAIN_ELECTION, OUT / "trace.nc", args.cores, args.reuse, "")
-        return 0 if idata is not None else 1
+        fit = _fit(MAIN_ELECTION, OUT / "trace.nc", args.cores, args.reuse, "")
+        if fit is None or not fit["checks"]["pass"]:
+            print("\nFAILED: the T9 quality gate did not pass; not reporting success.")
+            return 1
+        return 0
 
     if args.command == "backtest":
-        idata, *_ = _fit(BACKTEST_BASE, OUT / "trace_2018.nc", args.cores, args.reuse, "_2018")
-        return 0 if idata is not None else 1
+        fit = _fit(BACKTEST_BASE, OUT / "trace_2018.nc", args.cores, args.reuse, "_2018")
+        if fit is None or not fit["checks"]["pass"]:
+            print("\nFAILED: the T9 quality gate did not pass on the backtest fit.")
+            return 1
+        return 0
 
     import arviz as az
 
@@ -471,7 +498,11 @@ def main(argv=None) -> int:
     print(f"  within 0.01: {verdict['within_0.01']}; reliability rung3 {verdict['rel3']:.4f} "
           f"vs rung4 {verdict['rel4']:.4f} -> calibration better: {verdict['calibration_better']}")
     print(f"  condition 3 passes: {verdict['condition3']}")
-    print(f"\nwrote {(BACKTEST_OUT / 'bayes_gate.csv').relative_to(ingest.ROOT)}")
+    (BACKTEST_OUT / "bayes_gate_verdict.json").write_text(
+        __import__("json").dumps({"table": table.reset_index().to_dict(orient="records"),
+                                  "verdict": verdict}, indent=2), encoding="utf-8")
+    print(f"\nwrote {(BACKTEST_OUT / 'bayes_gate.csv').relative_to(ingest.ROOT)} and "
+          f"bayes_gate_verdict.json")
 
     # T9 also asks for rung 4 in the same results table as rungs 0-3. Its mechanism
     # differs from rungs 0-2 (simulator vs point shares plus noise), which is exactly
@@ -484,7 +515,7 @@ def main(argv=None) -> int:
     path = BACKTEST_OUT / "baselines_2018_2021_with_rung4.csv"
     combined.to_csv(path, float_format="%.6f")
     print(f"wrote {path.relative_to(ingest.ROOT)} (rungs 0-3 plus rung 4 at its own sigma)")
-    return 0
+    return 0 if verdict["condition3"] else 1
 
 
 if __name__ == "__main__":

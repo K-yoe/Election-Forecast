@@ -142,6 +142,10 @@ def build_model(W: pd.DataFrame, Y: pd.DataFrame, presence: pd.DataFrame, *,
     """The T8 PyMC model. Returns the model; sample it with `fit_group_support`."""
     import pymc as pm
 
+    rule = _priors(cfg)["likelihood"]["absent_bloc"]
+    if rule != "standing_only":
+        raise ValueError(f"unsupported likelihood.absent_bloc {rule!r}: this code implements "
+                         f"'standing_only' only. Change the code, not just the config.")
     a = prior_alpha() if alpha is None else np.asarray(alpha, dtype=float)
     if a.shape != (len(GROUPS), len(BLOCS)):
         raise ValueError(f"alpha must be {len(GROUPS)} x {len(BLOCS)}, got {a.shape}")

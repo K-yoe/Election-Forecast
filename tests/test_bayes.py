@@ -194,3 +194,10 @@ def test_sampling_kwargs_passes_only_what_pm_sample_accepts():
     assert kwargs["chains"] == load_yaml("priors.yaml")["sampling"]["chains"]
     assert kwargs["target_accept"] == load_yaml("priors.yaml")["sampling"]["target_accept"]
     assert set(kwargs) <= {"draws", "tune", "chains", "cores", "target_accept"}
+
+
+def test_build_model_refuses_a_likelihood_rule_it_does_not_implement(W, Y, presence):
+    cfg = dict(load_yaml("priors.yaml"))
+    cfg["likelihood"] = {**cfg["likelihood"], "absent_bloc": "full"}
+    with pytest.raises(ValueError, match="absent_bloc"):
+        bayes.build_model(W, Y, presence, cfg=cfg)

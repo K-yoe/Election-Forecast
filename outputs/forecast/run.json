@@ -24,5 +24,7 @@
   "check_samples": 400,
   "check_seed": 2026,
   "config_scenarios_sha256": "3919c2a031c188bf45833284647506a14d5ba3adf5d911cc1c4dae1ddb748c1d",
+  "trace_sha256": "79aa7b4ee349a5fb4e94b86b11c80f22f71e3f62130547dd2d5edc8c1428dd3b",
+  "trace_path": "trace.nc",
   "tornado_draws": 1200
 }
