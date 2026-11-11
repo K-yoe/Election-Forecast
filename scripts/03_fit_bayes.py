@@ -95,6 +95,34 @@ def posterior_mu(idata, W) -> pd.DataFrame:
     return pd.DataFrame(mu.values, index=list(W.index), columns=list(remap.BLOCS))
 
 
+def posterior_predictive_plot(mu, actual, path) -> "pathlib.Path":
+    """PLAN T9: expected vs actual seat shares, one panel per bloc."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    blocs = list(remap.BLOCS)
+    seats = list(mu.index)
+    fig, axes = plt.subplots(len(blocs), 1, figsize=(11, 2.1 * len(blocs)), sharex=True)
+    for ax, bloc in zip(axes, blocs):
+        y = 100 * mu[bloc].reindex(seats).to_numpy()
+        a = 100 * actual[bloc].reindex(seats).to_numpy()
+        ax.bar(range(len(seats)), a, color="0.75", label="actual")
+        ax.scatter(range(len(seats)), y, s=14, color="black", zorder=3, label="expected")
+        ax.set_ylabel(bloc, rotation=0, ha="right", va="center")
+        ax.set_ylim(0, 100)
+        ax.grid(axis="y", color="0.9")
+    axes[0].legend(loc="upper right", fontsize=8, frameon=False)
+    axes[-1].set_xticks(range(len(seats)))
+    axes[-1].set_xticklabels(seats, rotation=90, fontsize=6)
+    fig.suptitle("Expected (dot) vs actual (bar) seat share by bloc, %", fontsize=9)
+    fig.tight_layout()
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+    return path
+
+
 def _versions() -> dict:
     import arviz as az
     import pymc as pm
@@ -387,6 +415,9 @@ def _fit(election: str, trace, cores: int, reuse: bool, label: str):
     markdown = diagnostics_markdown(idata, W, Y, presence, election, prior_table, wall)
     path = OUT / f"diagnostics{label}.md"
     path.write_text(markdown, encoding="utf-8")
+    actual = actual_shares(election).reindex(index=W.index)
+    posterior_predictive_plot(posterior_mu(idata, W), actual,
+                              OUT / f"posterior_predictive{label}.png")
     print(f"wrote {path.relative_to(ingest.ROOT)}")
     print("\n".join(markdown.splitlines()[12:20]))
     return idata, prior_table, W, Y, presence
