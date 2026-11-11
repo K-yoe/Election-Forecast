@@ -12,3 +12,6 @@ __pycache__/
 
 # Sampled traces are large and rebuilt from a fixed seed by scripts/03_fit_bayes.py
 outputs/bayes/*.nc
+
+# Charts and data bundle for the Word report; rebuilt by scripts/report_assets.py
+outputs/report_assets/
