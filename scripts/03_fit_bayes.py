@@ -249,7 +249,9 @@ def diagnostics_markdown(idata, W, Y, presence, election, prior_table, wall_time
         "",
         f"- Sampling (config/priors.yaml): {sampling['draws']} draws, {sampling['tune']} tune, "
         f"{sampling['chains']} chains, target_accept {sampling['target_accept']}, seed {sampling['seed']}.",
-        f"- Wall time: {wall_time:.0f} s (no C++ compiler on this machine, so PyTensor runs in Python).",
+        ("- Wall time: reused the saved trace, so the sampling time is not recorded here."
+         if not np.isfinite(wall_time) else
+         f"- Wall time: {wall_time:.0f} s (no C++ compiler on this machine, so PyTensor runs in Python)."),
         "- Versions: " + ", ".join(f"{k} {v}" for k, v in _versions().items()) + ".",
         "",
         "## PLAN T9 quality gate",
