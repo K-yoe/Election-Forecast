@@ -11,6 +11,14 @@
 | P(PH+BERSATU>=15) | 0.3% |
 | P(no camp>=15) | 0.3% |
 
+PH + BERSATU is a post-election combination, not a declared coalition.
+
+**Conditional on the model.** These intervals exclude model error: in the
+2018 to 2021 backtest the expected seat error was about 12.5 seats. The
+forecast largely restates the 2021 combined result for the pact's parties
+plus the pre-registered group change, and the 0.5% non-majority mass comes
+from the tails of the Malay-swing prior rather than from measured 2026 risk.
+
 ## Expected seats
 
 | Camp | Expected |
@@ -49,7 +57,7 @@ rather than inventing a second unregistered assumption.
 
 ## Seat table
 
-| Seat | Stands | P(MUAFAKAT) | P(PH) | P(BERSATU) | P(BERSAMA) | P(OTHER) | Leader | P | Rating |
+| Seat | Stands | P(MUAFAKAT) | P(PH) | P(BERSATU) | P(BERSAMA) | P(OTHER) | Leader | Leader share, 80% interval | Rating |
 |---|---|---|---|---|---|---|---|---|---|
 | N.01 | MUAFAKAT PH BERSAMA | 99.7% | 0.3% | 0.0% | 0.0% | 0.0% | MUAFAKAT | 0.7 (0.6-0.8) | Safe |
 | N.02 | MUAFAKAT PH | 100.0% | 0.0% | 0.0% | 0.0% | 0.0% | MUAFAKAT | 0.9 (0.8-1.0) | Safe |
@@ -84,9 +92,9 @@ rather than inventing a second unregistered assumption.
 
 Tornado chart: `tornado.png`. P(MUAFAKAT reaches 15) is 100.0% with every parameter at its median, and no single assumption in the pre-registered range moves it below 99%. The chart therefore varies expected seats; largest swings:
 
-- scenario: weak_transfer: 20.8 to 20.8 seats
+- scenario: weak_transfer: 20.8 seats (point estimate)
 - transfer_umno_to_pn: 23.5 to 24.0 seats
-- scenario: abstention: 24.4 to 24.4 seats
+- scenario: abstention: 24.4 seats (point estimate)
 - delta_malay: 23.7 to 24.0 seats
 - turnout_chinese: 24.0 to 23.9 seats
 

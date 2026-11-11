@@ -54,7 +54,8 @@ def seat_table(P_win: pd.DataFrame, share_median: pd.DataFrame, share_p10: pd.Da
 
 def seat_table_markdown(table: pd.DataFrame, camps=tuple(CAMPS)) -> str:
     """A readable per-seat table: P(win) per camp and the leading camp's interval."""
-    header = "| Seat | Stands | " + " | ".join(f"P({c})" for c in camps) + " | Leader | P | Rating |"
+    header = ("| Seat | Stands | " + " | ".join(f"P({c})" for c in camps)
+              + " | Leader | Leader share, 80% interval | Rating |")
     rule = "|" + "---|" * (len(camps) + 5)
     lines = [header, rule]
     for seat, row in table.iterrows():
@@ -243,6 +244,29 @@ def methods_note(run: dict, majority: dict, table: pd.DataFrame) -> str:
         f"- Simulation: {run['draws']:,} draws, seed {run['seed']}, seat noise sigma",
         f"  {run['sigma_seat']:.4f}.",
         f"- Scenario mixture weights: {weights}.",
+        "",
+        "## Priors",
+        "",
+        "Dirichlet concentrations on each group's support over [BN, PH, PN, OTHER]:",
+        "",
+        "| Group | alpha |",
+        "|---|---|",
+        *[f"| {group} | {values} |" for group, values in priors["alpha"].items()],
+        "",
+        "## Scenario parameters (medians)",
+        "",
+        "| Parameter | " + " | ".join(cfg["scenarios"]) + " |",
+        "|---" * (len(cfg["scenarios"]) + 1) + "|",
+        *[f"| {name} | " + " | ".join(
+            f"{float(parameter_quantiles(cfg['scenarios'][sc], seed=2026).at[name, 'p50']):.3f}"
+            for sc in cfg["scenarios"]) + " |"
+          for name in ("lambda", "transfer_umno_to_pn", "delta_malay", "delta_chinese",
+                       "delta_indian", "delta_bersatu_malay", "turnout_chinese",
+                       "turnout_indian", "bersama_share", "bersama_from_ph")],
+        "",
+        "Independent variables in the seat table are point probabilities per camp;",
+        "the 80% interval is that camp's own share interval, not a joint region, so a",
+        "seat's camp intervals need not add up.",
         "",
         "## Result",
         "",

@@ -128,10 +128,22 @@ def main(argv=None) -> int:
     print("\n2021 actual statewide: BN 38.4, PH 35.8, PN 24.3, OTHER 1.5 (before any remap).")
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    table.to_csv(out / "scenario_check.csv", float_format="%.3f")
+    import hashlib
+
+    config_sha = hashlib.sha256(
+        (ingest.ROOT / "config" / "scenarios.yaml").read_bytes()).hexdigest()
     if args.check:
-        print(f"\nwrote {out / 'scenario_check.csv'}")
+        # A check must never overwrite the committed audit artifact, nor write any
+        # seat-level output: the plan requires the check to precede the full run.
+        path = out / "scenario_check_preview.csv"
+        table.to_csv(path, float_format="%.3f")
+        (out / "scenario_check_preview.json").write_text(json.dumps({
+            "samples": args.samples, "seed": args.seed,
+            "config_scenarios_sha256": config_sha, "seat_output_written": False,
+        }, indent=2), encoding="utf-8")
+        print(f"\nwrote {path} (preview only; no seat output)")
         return 0
+    table.to_csv(out / "scenario_check.csv", float_format="%.3f")
     print(f"\n== full simulation: {args.draws} draws, seed {args.seed} ==")
     result = simulate.simulate_forecast(inputs["S_draws"], inputs["W"], inputs["presence"],
                                         inputs["y21"], inputs["boost_seats"], inputs["sigma"],
@@ -146,7 +158,8 @@ def main(argv=None) -> int:
     result["P_win"].to_csv(out / "mixture_P_win.csv", float_format="%.4f")
     for kind in ("share_median", "share_p10", "share_p90"):
         result[kind].to_csv(out / f"mixture_{kind}.csv", float_format="%.4f")
-    pd.DataFrame(result["counts"]).astype("int16").to_parquet(out / "seat_counts.parquet")
+    pd.DataFrame(result["counts"], columns=list(simulate.CAMPS)).astype("int16").to_parquet(
+        out / "seat_counts.parquet")
     (out / "majority.json").write_text(json.dumps(result["majority"], indent=2), encoding="utf-8")
     for name, block in result["per_scenario"].items():
         block["P_win"].to_csv(out / f"scenario_{name}_P_win.csv", float_format="%.4f")
@@ -155,6 +168,10 @@ def main(argv=None) -> int:
         "draws": result["draws"], "seed": result["seed"], "sigma_seat": inputs["sigma"],
         "mixture_weights": simulate.scenario_config()["mixture_weights"],
         "scenarios": sorted(result["per_scenario"]),
+        "camps": list(simulate.CAMPS),
+        "check_samples": args.samples, "check_seed": args.seed,
+        "config_scenarios_sha256": config_sha,
+        "tornado_draws": 1200,
     }, indent=2), encoding="utf-8")
     print(f"\nwrote {out}/ (P_win, shares, seat counts, majority, per scenario)")
 
@@ -186,6 +203,16 @@ def main(argv=None) -> int:
         for key in ("P_MUAFAKAT>=15", "P_PH>=15", "P_PH+BERSATU>=15", "P_no_camp>=15"):
             summary.append(f"| {key.replace('_', ' ').replace('P ', 'P(')}) | "
                            f"{100 * result['majority'][key]:.1f}% |")
+        summary += [
+            "",
+            "PH + BERSATU is a post-election combination, not a declared coalition.",
+            "",
+            "**Conditional on the model.** These intervals exclude model error: in the",
+            "2018 to 2021 backtest the expected seat error was about 12.5 seats. The",
+            "forecast largely restates the 2021 combined result for the pact's parties",
+            "plus the pre-registered group change, and the 0.5% non-majority mass comes",
+            "from the tails of the Malay-swing prior rather than from measured 2026 risk.",
+        ]
         summary += ["", "## Expected seats", "", "| Camp | Expected |", "|---|---|"]
         for camp, seats in result["majority"]["expected_seats"].items():
             summary.append(f"| {camp} | {seats:.1f} |")
@@ -215,8 +242,11 @@ def main(argv=None) -> int:
                     "and no single assumption in the pre-registered range moves it below 99%. "
                     "The chart therefore varies expected seats; largest swings:", ""]
         for row in tornado.head(5).itertuples():
-            summary.append(f"- {row.parameter}: {row.seats_p10:.1f} to "
-                           f"{row.seats_p90 if np.isfinite(row.seats_p90) else row.seats_p10:.1f} seats")
+            if np.isfinite(row.seats_p90):
+                summary.append(f"- {row.parameter}: {row.seats_p10:.1f} to "
+                               f"{row.seats_p90:.1f} seats")
+            else:
+                summary.append(f"- {row.parameter}: {row.seats_p10:.1f} seats (point estimate)")
         summary += ["", "See METHODS.md for data, model, priors, scenario weights and limitations."]
         (out / "REPORT.md").write_text("\n".join(summary) + "\n", encoding="utf-8")
         print(f"ratings: {dict(ratings)}")

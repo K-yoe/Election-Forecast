@@ -25,6 +25,35 @@ own layer.
   0.0606.
 - Scenario mixture weights: base 0.25, consolidation 0.25, weak_transfer 0.25, abstention 0.25.
 
+## Priors
+
+Dirichlet concentrations on each group's support over [BN, PH, PN, OTHER]:
+
+| Group | alpha |
+|---|---|
+| MALAY | [3.0, 2.0, 3.0, 0.5] |
+| CHINESE | [1.5, 6.0, 1.0, 0.5] |
+| INDIAN | [2.0, 3.0, 1.0, 0.5] |
+
+## Scenario parameters (medians)
+
+| Parameter | base | consolidation | weak_transfer | abstention |
+|---|---|---|---|---|
+| lambda | 0.712 | 0.926 | 0.503 | 0.712 |
+| transfer_umno_to_pn | 0.821 | 0.926 | 0.287 | 0.821 |
+| delta_malay | 0.297 | 0.546 | -0.103 | 0.197 |
+| delta_chinese | 0.001 | -0.101 | 0.101 | -0.099 |
+| delta_indian | 0.095 | 0.103 | 0.095 | 0.045 |
+| delta_bersatu_malay | -0.298 | -0.499 | 0.002 | -0.298 |
+| turnout_chinese | 0.862 | 0.964 | 0.964 | 0.497 |
+| turnout_indian | 0.811 | 0.861 | 0.911 | 0.497 |
+| bersama_share | 0.034 | 0.034 | 0.034 | 0.034 |
+| bersama_from_ph | 0.607 | 0.608 | 0.498 | 0.607 |
+
+Independent variables in the seat table are point probabilities per camp;
+the 80% interval is that camp's own share interval, not a joint region, so a
+seat's camp intervals need not add up.
+
 ## Result
 
 | Camp | Expected seats | P(reach 15 seats) |

@@ -13,5 +13,16 @@
     "base",
     "consolidation",
     "weak_transfer"
-  ]
+  ],
+  "camps": [
+    "MUAFAKAT",
+    "PH",
+    "BERSATU",
+    "BERSAMA",
+    "OTHER"
+  ],
+  "check_samples": 400,
+  "check_seed": 2026,
+  "config_scenarios_sha256": "3919c2a031c188bf45833284647506a14d5ba3adf5d911cc1c4dae1ddb748c1d",
+  "tornado_draws": 1200
 }

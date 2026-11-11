@@ -215,12 +215,21 @@ def scenario_config(scenarios_cfg: dict | None = None) -> dict:
         if scenario["transfer_umno_to_pn"].get("dist") is None:
             raise ValueError(f"scenario {name} transfer_umno_to_pn has no distribution")
     for absent, rule in cfg["transfers"].items():
-        if absent == "reason" or rule == "proportional":
+        if absent == "reason":
+            continue
+        if absent not in camps:
+            raise ValueError(f"transfer rule names absent camp {absent!r}, not one of {camps}")
+        if absent != absent.strip():
+            raise ValueError(f"transfer rule key {absent!r} has stray whitespace")
+        if rule == "proportional":
             continue
         unknown_camps = set(rule) - set(camps) - {"abstain"}
         if unknown_camps:
             raise ValueError(f"transfer rule for absent {absent} names unknown camps "
                              f"{sorted(unknown_camps)}")
+        total = sum(float(v) for v in rule.values())
+        if abs(total - 1.0) > 1e-9:
+            raise ValueError(f"transfer rule for absent {absent} must sum to 1, got {total}")
     return cfg
 
 
@@ -290,7 +299,12 @@ def transfer_absent(share, presence, rules: dict) -> np.ndarray:
         for target, fraction in rule.items():
             if target == "abstain":
                 continue
-            share[gone, camps.index(target)] += moved * float(fraction)
+            ti = camps.index(target)
+            orphans = gone & ~standing[:, ti]
+            if orphans.any():
+                raise ValueError(f"transfer rule for {absent} sends share to {target}, which "
+                                 f"does not stand in the same seat; that share would be lost")
+            share[gone, ti] += moved * float(fraction)
         share[gone, ai] = 0.0
     if rules.get("OTHER") == "proportional":
         oi = camps.index("OTHER")
@@ -328,7 +342,8 @@ def bersama_layer(share, presence, bersama_share: float, bersama_from_ph: float)
     return share
 
 
-def seat_shares(S, params, i, W, presence, y21, boost_seats, sigma, rng) -> np.ndarray:
+def seat_shares(S, params, i, W, presence, y21, boost_seats, sigma, rng,
+                rules: dict | None = None) -> np.ndarray:
     """One draw's seats x camps shares (PLAN T11 steps 4-9)."""
     camps = list(CAMPS)
     lam = float(params["lambda"][i])
@@ -343,7 +358,8 @@ def seat_shares(S, params, i, W, presence, y21, boost_seats, sigma, rng) -> np.n
     if len(boost_seats):
         share[np.asarray(boost_seats), camps.index("MUAFAKAT")] *= float(
             params["transfer_umno_to_pn"][i])
-    share = transfer_absent(share, presence, scenario_config()["transfers"])
+    share = transfer_absent(share, presence,
+                            rules if rules is not None else scenario_config()["transfers"])
     share = bersama_layer(share, presence, float(params["bersama_share"][i]),
                           float(params["bersama_from_ph"][i]))
     share = np.where(np.asarray(presence, dtype=bool), share, 0.0)
@@ -402,6 +418,8 @@ def simulate_forecast(S_draws, W, presence, y21, boost_seats, sigma, draws: int 
     if S_draws.ndim != 3 or S_draws.shape[1:] != (len(GROUPS), len(BLOCS)):
         raise ValueError(f"S_draws must be posterior x groups x blocs, got {S_draws.shape}")
     seats = list(presence.index) if hasattr(presence, "index") else None
+    if seats is not None and hasattr(y21, "index") and list(y21.index) != seats:
+        raise ValueError("presence and y21 must be in the same seat order; reindex both to W.index")
     presence = np.asarray(presence, dtype=bool)
     n_seats = W.shape[0]
     if presence.shape != (n_seats, len(camps)):
@@ -423,7 +441,7 @@ def simulate_forecast(S_draws, W, presence, y21, boost_seats, sigma, draws: int 
         block = np.empty((n, n_seats, len(camps)))
         for d in range(n):
             block[d] = seat_shares(S_draws[picked[d]], params, d, W, presence, y21,
-                                   boost_seats, sigma, rng)
+                                   boost_seats, sigma, rng, cfg["transfers"])
         all_shares[position:position + n] = block
         position += n
         counts_scenario = seat_counts(block)
@@ -450,7 +468,7 @@ def simulate_forecast(S_draws, W, presence, y21, boost_seats, sigma, draws: int 
     }
 
 def run_fixed(params: dict, S_draws, W, presence, y21, boost_seats, sigma,
-              draws: int, seed: int) -> dict:
+              draws: int, seed: int, rules: dict | None = None) -> dict:
     """Run the forecast with one fixed parameter set (no mixture, no scenario draws).
 
     Used by the T12 tornado chart, which holds every parameter at its median and
@@ -474,7 +492,7 @@ def run_fixed(params: dict, S_draws, W, presence, y21, boost_seats, sigma,
             else:
                 single[key] = value
         block[d] = seat_shares(S_draws[picked[d]], single, 0, W, presence_arr, y21,
-                               boost_seats, sigma, rng)
+                               boost_seats, sigma, rng, rules)
     counts = seat_counts(block)
     return {
         "counts": counts,

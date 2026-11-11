@@ -337,3 +337,43 @@ def test_parameter_quantiles_are_ordered_and_cover_every_parameter():
     table = report.parameter_quantiles(cfg["scenarios"]["base"], draws=500)
     assert {"lambda", "delta_malay", "turnout_chinese", "bersama_share"} <= set(table.index)
     assert (table["p10"] <= table["p50"]).all() and (table["p50"] <= table["p90"]).all()
+
+
+# ---------- Day 4 review follow-ups ----------
+
+def test_safe_dap_seats_are_ph_in_the_committed_forecast():
+    """PLAN T11's sanity gate, as a regression test on the committed artifact."""
+    import pathlib
+
+    path = pathlib.Path("outputs/forecast/scenario_base_P_win.csv")
+    if not path.exists():
+        pytest.skip("the forecast has not been generated")
+    base = pd.read_csv(path, index_col=0)
+    for seat in ("N.19", "N.20", "N.22", "N.16"):
+        assert base.at[seat, "PH"] > 0.8, f"{seat} should be a safe DAP seat, got {base.at[seat, 'PH']}"
+
+
+def test_transfer_rule_sending_share_to_an_absent_camp_raises():
+    share = np.array([[0.5, 0.2, 0.3, 0.0, 0.0]])
+    presence = np.array([[True, False, False, False, True]])   # BERSATU and PH both absent
+    with pytest.raises(ValueError, match="does not stand"):
+        simulate.transfer_absent(share, presence, simulate.scenario_config()["transfers"])
+
+
+def test_scenario_config_rejects_transfer_fractions_that_do_not_sum_to_one():
+    cfg = simulate.scenario_config()
+    bad = {**cfg, "transfers": {**cfg["transfers"],
+                                "BERSATU": {"MUAFAKAT": 0.9, "PH": 1.0, "abstain": 0.0}}}
+    with pytest.raises(ValueError, match="sum to 1"):
+        simulate.scenario_config(bad)
+
+
+def test_check_mode_writes_no_seat_output(tmp_path):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("sim04", "scripts/04_simulate.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.main(["--check", "--samples", "3", "--out", str(tmp_path)]) == 0
+    assert {p.name for p in tmp_path.iterdir()} == {
+        "scenario_check_preview.csv", "scenario_check_preview.json"}
