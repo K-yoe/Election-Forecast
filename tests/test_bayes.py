@@ -183,3 +183,13 @@ def test_posterior_mean_support_returns_groups_by_blocs():
     mean = bayes.posterior_mean_support(idata)
     assert list(mean.index) == GROUPS and list(mean.columns) == BLOCS
     _close(mean.sum(axis=1), np.ones(len(GROUPS)))
+
+# ---------- sampling configuration ----------
+
+def test_sampling_kwargs_passes_only_what_pm_sample_accepts():
+    kwargs = bayes.sampling_kwargs()
+    assert "reason" not in kwargs
+    assert kwargs["draws"] == load_yaml("priors.yaml")["sampling"]["draws"]
+    assert kwargs["chains"] == load_yaml("priors.yaml")["sampling"]["chains"]
+    assert kwargs["target_accept"] == load_yaml("priors.yaml")["sampling"]["target_accept"]
+    assert set(kwargs) <= {"draws", "tune", "chains", "cores", "target_accept"}

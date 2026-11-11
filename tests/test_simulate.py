@@ -106,3 +106,70 @@ def test_solve_group_swing_rejects_a_swing_that_does_not_sum_to_zero(S, W, weigh
     target = pd.Series({"BN": 0.1, "PH": 0.0, "PN": 0.0, "OTHER": 0.0})
     with pytest.raises(ValueError, match="sum to zero"):
         simulate.solve_group_swing(S, target, pd.Series(_w_bar(W, weights), index=GROUPS))
+
+# ---------- one rung through the gate mechanism ----------
+
+def test_no_swing_and_no_noise_reproduces_the_base_shares(W):
+    base = pd.DataFrame([[0.4, 0.3, 0.2, 0.1], [0.2, 0.5, 0.2, 0.1], [0.1, 0.7, 0.1, 0.1]],
+                        index=W.index, columns=BLOCS)
+    presence = pd.DataFrame(True, index=W.index, columns=BLOCS)
+    S = pd.DataFrame([[0.5, 0.3, 0.15, 0.05]] * 3, index=GROUPS, columns=BLOCS)
+    shares = simulate.rung_shares(base, W, presence, S, np.zeros_like(S.to_numpy()),
+                                  sigma=0.0, draws=3, seed=1)
+    assert shares.shape == (3, len(W), len(BLOCS))
+    for d in range(3):
+        _close(shares[d], base.to_numpy(), atol=1e-9)
+
+
+def test_a_bloc_that_did_not_stand_gets_exactly_zero(W):
+    base = pd.DataFrame([[0.4, 0.3, 0.2, 0.1]] * 3, index=W.index, columns=BLOCS)
+    presence = pd.DataFrame([[True, True, True, False]] * 3, index=W.index, columns=BLOCS)
+    S = pd.DataFrame([[0.5, 0.3, 0.15, 0.05]] * 3, index=GROUPS, columns=BLOCS)
+    shares = simulate.rung_shares(base, W, presence, S, np.zeros_like(S.to_numpy()),
+                                  sigma=0.02, draws=10, seed=3)
+    _close(shares[:, :, BLOCS.index("OTHER")], 0.0)
+    _close(shares.sum(axis=2), 1.0)
+
+
+def test_rung_shares_is_reproducible_from_its_seed(W):
+    base = pd.DataFrame([[0.4, 0.3, 0.2, 0.1]] * 3, index=W.index, columns=BLOCS)
+    presence = pd.DataFrame(True, index=W.index, columns=BLOCS)
+    S = pd.DataFrame([[0.5, 0.3, 0.15, 0.05]] * 3, index=GROUPS, columns=BLOCS)
+    delta = np.zeros_like(S.to_numpy())
+    first = simulate.rung_shares(base, W, presence, S, delta, 0.05, 5, 2026)
+    again = simulate.rung_shares(base, W, presence, S, delta, 0.05, 5, 2026)
+    _close(first, again)
+
+
+def test_without_a_swing_the_posterior_draw_cannot_move_a_seat(W):
+    base = pd.DataFrame([[0.4, 0.3, 0.2, 0.1]] * 3, index=W.index, columns=BLOCS)
+    presence = pd.DataFrame(True, index=W.index, columns=BLOCS)
+    low = np.array([[0.1, 0.8, 0.05, 0.05]] * 3)
+    high = np.array([[0.8, 0.1, 0.05, 0.05]] * 3)
+    shares = simulate.rung_shares(base, W, presence, np.stack([low, high]),
+                                  np.zeros((len(GROUPS), len(BLOCS))),
+                                  sigma=0.0, draws=50, seed=2026)
+    _close(shares, np.broadcast_to(base.to_numpy(), shares.shape).copy())
+
+
+def test_a_swing_moves_the_seats_that_the_group_mix_exposes(W):
+    base = pd.DataFrame([[0.4, 0.3, 0.2, 0.1]] * 3, index=W.index, columns=BLOCS)
+    presence = pd.DataFrame(True, index=W.index, columns=BLOCS)
+    S = pd.DataFrame([[0.5, 0.3, 0.15, 0.05]] * 3, index=GROUPS, columns=BLOCS)
+    delta = np.zeros((len(GROUPS), len(BLOCS)))
+    delta[:, BLOCS.index("BN")] = 0.4
+    shares = simulate.rung_shares(base, W, presence, S, delta, sigma=0.0, draws=2, seed=1)
+    mean_bn = shares[:, :, BLOCS.index("BN")].mean(axis=0)
+    assert (mean_bn > base["BN"].to_numpy() + 1e-6).all()
+
+
+def test_win_fractions_is_the_share_of_draws_each_bloc_leads(W):
+    shares = np.array([
+        [[0.5, 0.3, 0.2, 0.0], [0.1, 0.6, 0.3, 0.0]],
+        [[0.2, 0.4, 0.4, 0.0], [0.1, 0.3, 0.6, 0.0]],
+        [[0.5, 0.3, 0.2, 0.0], [0.1, 0.5, 0.4, 0.0]],
+    ])
+    P = simulate.win_fractions(shares)
+    assert list(P.columns) == BLOCS
+    _close(P.iloc[0], [2 / 3, 1 / 3, 0.0, 0.0])
+    _close(P.iloc[1], [0.0, 2 / 3, 1 / 3, 0.0])

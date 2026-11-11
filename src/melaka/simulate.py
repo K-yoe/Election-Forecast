@@ -128,3 +128,47 @@ def solve_group_swing(S, target_swing, w_bar, groups=None, reference: str = REFE
         raise RuntimeError("could not match the registered statewide swing: "
                            f"residual {np.round(solution.fun, 6).tolist()}")
     return delta_of(solution.x)
+
+
+def rung_shares(base, W, presence, S_draws, delta, sigma: float, draws: int, seed: int,
+                reference: str = REFERENCE, blocs=BLOCS) -> np.ndarray:
+    """Share draws for one rung through the T10 gate mechanism, (draws, seats, blocs).
+
+    share_i = base_i + (W_i @ new - W_i @ S) + noise, with the group support S resampled
+    from its draws, blocks that did not stand set to 0, clipped at 0 and renormalised
+    (config/backtest.yaml `gate.mechanism`). A point estimate is passed as one draw.
+    """
+    base_arr, blocs = _as_array(base, blocs)
+    W_arr = np.asarray(W, dtype=float)
+    standing = np.asarray(presence, dtype=bool)
+    S_draws = np.asarray(S_draws, dtype=float)
+    if S_draws.ndim == 2:
+        S_draws = S_draws[None, ...]
+    if S_draws.ndim != 3 or S_draws.shape[1:] != (W_arr.shape[1], len(blocs)):
+        raise ValueError(f"S_draws must be draws x groups x blocs "
+                         f"({W_arr.shape[1]}, {len(blocs)}), got {S_draws.shape}")
+    if standing.shape != base_arr.shape:
+        raise ValueError(f"presence must be seats x blocs {base_arr.shape}, got {standing.shape}")
+    rng = np.random.default_rng(seed)
+    which = (rng.integers(0, len(S_draws), size=draws) if len(S_draws) > 1
+             else np.zeros(draws, dtype=int))
+    out = np.empty((draws, *base_arr.shape))
+    for d, i in enumerate(which):
+        S = S_draws[i]
+        change = W_arr @ new_group_support(S, delta, reference=reference, blocs=blocs) - W_arr @ S
+        share = base_arr + change + sigma * rng.standard_normal(base_arr.shape)
+        share = np.where(standing, share, 0.0).clip(min=0.0)
+        total = share.sum(axis=1, keepdims=True)
+        out[d] = share / total
+    return out
+
+
+def win_fractions(shares, blocs=BLOCS) -> pd.DataFrame:
+    """Share of the draws each bloc wins, (seats x blocs)."""
+    values = np.asarray(shares, dtype=float)
+    if values.ndim != 3:
+        raise ValueError(f"shares must be draws x seats x blocs, got {values.shape}")
+    lead = values.argmax(axis=2)
+    wins = (lead[:, :, None] == np.arange(values.shape[2])).mean(axis=0)
+    return pd.DataFrame(wins, columns=list(blocs))
+

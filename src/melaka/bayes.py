@@ -169,18 +169,31 @@ def build_model(W: pd.DataFrame, Y: pd.DataFrame, presence: pd.DataFrame, *,
     return model
 
 
+def sampling_kwargs(cfg: dict | None = None) -> dict:
+    """The config/priors.yaml `sampling` block, reduced to what pm.sample accepts.
+
+    The config block also carries `seed` and a `reason`, which are not sampler
+    arguments; passing them straight through would fail at sample time.
+    """
+    sampling = _priors(cfg)["sampling"]
+    allowed = ("draws", "tune", "chains", "cores")
+    kwargs = {key: int(sampling[key]) for key in allowed if key in sampling}
+    kwargs["target_accept"] = float(sampling["target_accept"])
+    return kwargs
+
+
 def fit_group_support(W: pd.DataFrame, Y: pd.DataFrame, presence: pd.DataFrame, *,
                       cfg: dict | None = None, **sample_kwargs):
     """Build and sample the model. Returns (model, idata) with the log likelihood."""
     import pymc as pm
 
-    sampling = dict(_priors(cfg)["sampling"])
-    sampling.update(sample_kwargs)
-    seed = sampling.pop("seed")
+    kwargs = sampling_kwargs(cfg)
+    kwargs.update(sample_kwargs)
+    seed = int(_priors(cfg)["sampling"]["seed"])
     model = build_model(W, Y, presence, cfg=cfg)
     with model:
-        idata = pm.sample(target_accept=sampling.pop("target_accept"), random_seed=seed,
-                          idata_kwargs={"log_likelihood": True}, **sampling)
+        idata = pm.sample(target_accept=kwargs.pop("target_accept"), random_seed=seed,
+                          idata_kwargs={"log_likelihood": True}, **kwargs)
         pm.sample_posterior_predictive(idata, extend_inferencedata=True, random_seed=seed)
     return model, idata
 

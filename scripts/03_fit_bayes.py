@@ -5,30 +5,36 @@ Steps, in the order the plan requires:
   2. fit on 2021 shares, the group support the 2026 forecast is built from;
   3. write outputs/bayes/diagnostics.md against the config/priors.yaml thresholds.
 
-Run: python scripts/03_fit_bayes.py
-     python scripts/03_fit_bayes.py --reuse   # reuse outputs/bayes/trace.nc
+The T9 backtest refits the same model on 2018 and predicts 2021 through the
+pre-registered gate mechanism (config/backtest.yaml, `gate`).
+
+Commands:
+  python scripts/03_fit_bayes.py main          # 2021 fit + diagnostics (T8, T9)
+  python scripts/03_fit_bayes.py backtest      # 2018 fit for the gate
+  python scripts/03_fit_bayes.py gate          # gate comparison table (T10 input)
+  python scripts/03_fit_bayes.py main --reuse  # reuse outputs/bayes/trace.nc
 """
 
 import argparse
 import platform
 import sys
 import time
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import yaml
 
-from melaka import bayes, demographics, ingest, remap
+from melaka import baselines, bayes, demographics, evaluate, ingest, remap, simulate
 from melaka.config import load_yaml
 
 OUT = ingest.ROOT / "outputs" / "bayes"
-TRACE = OUT / "trace.nc"
-TARGET = "SE-15"          # 2021: the election whose group support drives 2026
-TARGET_NAME = "2021"
+BACKTEST_OUT = ingest.ROOT / "outputs" / "backtest"
+MAIN_ELECTION, BACKTEST_BASE, BACKTEST_TARGET = "SE-15", "SE-14", "SE-15"
+YEARS = {"SE-13": "2013", "SE-14": "2018", "SE-15": "2021", "SE-16": "2026"}
 
 
-def fit_inputs(election: str = TARGET) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+# ---------------------------------------------------------------- inputs
+
+def fit_inputs(election: str):
     """W, zero-adjusted Y and the nomination presence matrix, all in seat-code order."""
     ballots, stats = ingest.load_ballots(), ingest.load_stats()
     W = demographics.electorate_shares(demographics.load_demographics())
@@ -37,13 +43,22 @@ def fit_inputs(election: str = TARGET) -> tuple[pd.DataFrame, pd.DataFrame, pd.D
     return W, Y.reindex(W.index), presence.reindex(W.index)
 
 
-def prior_predictive_check(W: pd.DataFrame, weights: pd.Series, draws: int = 20000,
-                           seed: int = 2026) -> pd.DataFrame:
-    """PLAN T8: do the priors cover the real 2021 statewide result, and are they sane?"""
-    cfg = load_yaml("priors.yaml")
-    packets = bayes.prior_statewide_draws(W, weights, draws=draws, seed=seed)
+def valid_votes(election: str) -> pd.Series:
+    stats = ingest.load_stats()
+    return stats[stats.election == election].set_index("dun_code").votes_valid.sort_index()
+
+
+def actual_shares(election: str) -> pd.DataFrame:
     ballots, stats = ingest.load_ballots(), ingest.load_stats()
-    actual = remap.bloc_shares(ballots, stats, TARGET)
+    return remap.bloc_shares(ballots, stats, election)
+
+
+# ---------------------------------------------------------------- prior predictive check
+
+def prior_predictive_check(W, weights, election, draws=20000, seed=2026):
+    """PLAN T8: do the priors cover the real statewide result, and are they sane?"""
+    packets = bayes.prior_statewide_draws(W, weights, draws=draws, seed=seed)
+    actual = actual_shares(election)
     statewide = actual.mul(weights.reindex(actual.index), axis=0).sum() / weights.sum()
     low, mid, high = np.percentile(packets, [5, 50, 95], axis=0)
     table = pd.DataFrame({
@@ -51,23 +66,33 @@ def prior_predictive_check(W: pd.DataFrame, weights: pd.Series, draws: int = 200
         "prior_50pct": 100 * mid,
         "prior_95pct": 100 * high,
         "width_90pct": 100 * (high - low),
-        "actual_2021": 100 * statewide.reindex(remap.BLOCS).to_numpy(),
+        f"actual_{YEARS[election]}": 100 * statewide.reindex(remap.BLOCS).to_numpy(),
     }, index=list(remap.BLOCS))
-    table["covered"] = (table.prior_5pct <= table.actual_2021) & (table.actual_2021 <= table.prior_95pct)
+    actual_col = f"actual_{YEARS[election]}"
+    table["covered"] = (table.prior_5pct <= table[actual_col]) & (table[actual_col] <= table.prior_95pct)
     table["width_ok"] = table.width_90pct < 50
     return table
 
 
-def _markdown_table(frame: pd.DataFrame, digits: int = 2) -> str:
-    """Markdown table from a DataFrame, without needing the tabulate package."""
-    header = "| " + " | ".join([frame.index.name or ""] + [str(c) for c in frame.columns]) + " |"
-    rule = "|" + "---|" * (len(frame.columns) + 1)
-    rows = []
-    for label, row in frame.iterrows():
-        cells = [str(label)] + [f"{v:.{digits}f}" if isinstance(v, float) else str(v)
-                                for v in row]
-        rows.append("| " + " | ".join(cells) + " |")
-    return "\n".join([header, rule] + rows)
+# ---------------------------------------------------------------- summaries
+
+def _posterior_summary(idata, var):
+    """Mean and 5th/95th percentiles over all draws, for a scalar or a matrix variable."""
+    da = idata.posterior[var]
+    values = da.values.reshape(-1, *da.shape[2:])
+    q = np.percentile(values, [5, 95], axis=0)
+    return values.mean(axis=0), q[0], q[1]
+
+
+def posterior_draws_S(idata) -> np.ndarray:
+    """All posterior draws of S as (draws, groups, blocs)."""
+    da = idata.posterior["S"]
+    return da.values.reshape(-1, *da.shape[2:])
+
+
+def posterior_mu(idata, W) -> pd.DataFrame:
+    mu = idata.posterior["mu"].mean(dim=["chain", "draw"])
+    return pd.DataFrame(mu.values, index=list(W.index), columns=list(remap.BLOCS))
 
 
 def _versions() -> dict:
@@ -76,17 +101,23 @@ def _versions() -> dict:
 
     return {"python": platform.python_version(), "pymc": pm.__version__,
             "arviz": az.__version__, "pandas": pd.__version__,
-            "numpy": np.__version__, "platform": platform.platform()}
+            "numpy": np.__version__}
 
 
-def posterior_tables(idata, W: pd.DataFrame):
-    """Posterior mean of mu (seats x blocs) and of S (groups x blocs)."""
-    mu = idata.posterior["mu"].mean(dim=["chain", "draw"])
-    mu = pd.DataFrame(mu.values, index=list(W.index), columns=list(remap.BLOCS))
-    return mu, bayes.posterior_mean_support(idata)
+def _markdown_table(frame: pd.DataFrame, digits: int = 2) -> str:
+    header = "| " + " | ".join([frame.index.name or ""] + [str(c) for c in frame.columns]) + " |"
+    rule = "|" + "---|" * (len(frame.columns) + 1)
+    rows = []
+    for label, row in frame.iterrows():
+        cells = [str(label)] + [f"{v:.{digits}f}" if isinstance(v, (float, np.floating)) else str(v)
+                                for v in row]
+        rows.append("| " + " | ".join(cells) + " |")
+    return "\n".join([header, rule] + rows)
 
 
-def pareto_k(idata, W: pd.DataFrame, Y: pd.DataFrame, presence: pd.DataFrame):
+# ---------------------------------------------------------------- diagnostics
+
+def pareto_k(idata, W, Y, presence):
     """Pareto k per seat and standing bloc, plus the threshold ArviZ 0.23 prints."""
     import arviz as az
 
@@ -94,89 +125,73 @@ def pareto_k(idata, W: pd.DataFrame, Y: pd.DataFrame, presence: pd.DataFrame):
     for pattern in bayes.likelihood_patterns(W, Y, presence, cfg=load_yaml("priors.yaml")):
         tag = "_".join(pattern.blocs)
         loo = az.loo(idata, var_names=[f"Y_{tag}"], pointwise=True)
-        good_k.add(float(getattr(loo, "good_k", np.nan)))
+        threshold = float(getattr(loo, "good_k", np.nan))
+        if np.isfinite(threshold):
+            good_k.add(threshold)
         k = np.asarray(loo.pareto_k).reshape(len(pattern.seats), len(pattern.blocs))
         rows.append(pd.DataFrame(k, index=list(pattern.seats), columns=list(pattern.blocs)))
     table = pd.concat(rows).reindex(index=list(W.index))
-    thresholds = {g for g in good_k if np.isfinite(g)}
-    return table, (min(thresholds) if thresholds else None)
+    return table, (min(good_k) if good_k else None)
 
 
-def _posterior_summary(idata, var: str):
-    """Mean and 5th/95th percentiles over all draws, for a scalar or a matrix variable."""
-    da = idata.posterior[var]
-    values = da.values.reshape(-1, *da.shape[2:])
-    q = np.percentile(values, [5, 95], axis=0)
-    return values.mean(axis=0), q[0], q[1]
+def seat_errors(W, Y, presence, mu) -> pd.Series:
+    """Signed mean error per seat over its standing cells, expected minus actual."""
+    raw = Y.copy()
+    out = {}
+    for seat in W.index:
+        standing = presence.loc[seat].to_numpy(dtype=bool)
+        y = raw.loc[seat].to_numpy(dtype=float)[standing]
+        m = mu.loc[seat].to_numpy(dtype=float)[standing]
+        out[seat] = float(np.mean(m / m.sum() - y / y.sum()))
+    return pd.Series(out, index=W.index)
 
 
-def diagnostics_markdown(idata, W, Y, presence, prior_table, mu, wall_time) -> str:
+def diagnostics_markdown(idata, W, Y, presence, election, prior_table, wall_time) -> str:
     import arviz as az
 
     cfg = load_yaml("priors.yaml")
-    diag = cfg["diagnostics"]
-    sampling = cfg["sampling"]
-
+    diag, sampling = cfg["diagnostics"], cfg["sampling"]
     rhat_max = float(az.rhat(idata, var_names=["S", "kappa"]).to_array().max())
     ess_min = float(az.ess(idata, var_names=["S", "kappa"], method="bulk").to_array().min())
     diverging = int(idata.sample_stats["diverging"].sum())
     n_draws = int(np.prod(idata.sample_stats["diverging"].shape))
     div_frac = diverging / n_draws
+    ok = (rhat_max < diag["r_hat_max"], ess_min > diag["ess_bulk_min"],
+          div_frac < diag["divergence_frac_max"])
+
     s_mean, s_low, s_high = _posterior_summary(idata, "S")
     k_mean, k_low, k_high = _posterior_summary(idata, "kappa")
+    mu = posterior_mu(idata, W)
 
-    ok_rhat = rhat_max < diag["r_hat_max"]
-    ok_ess = ess_min > diag["ess_bulk_min"]
-    ok_div = div_frac < diag["divergence_frac_max"]
-
-    # Posterior predictive check: mu against the observed 2021 shares, standing cells only.
-    ballots, stats = ingest.load_ballots(), ingest.load_stats()
-    raw = remap.bloc_shares(ballots, stats, TARGET).reindex(index=W.index)
-    errors = []
+    raw = actual_shares(election).reindex(index=W.index)
+    errors, big = [], []
     for seat in W.index:
         standing = presence.loc[seat].to_numpy(dtype=bool)
-        y = raw.loc[seat].to_numpy(dtype=float)
-        y = y / y.sum() if y.sum() > 0 else y
+        y = raw.loc[seat].to_numpy(dtype=float)[standing]
+        y = y / y.sum()
         m = mu.loc[seat].to_numpy(dtype=float)[standing]
         m = m / m.sum()
-        errors.append(np.abs(m - y[standing]))
-    errors = np.concatenate(errors)
-    big = []
-    for seat in W.index:
-        standing = presence.loc[seat].to_numpy(dtype=bool)
-        y = raw.loc[seat].to_numpy(dtype=float)
-        y = y / y.sum() if y.sum() > 0 else y
-        m = mu.loc[seat].to_numpy(dtype=float)[standing]
-        m = m / m.sum()
-        worst = float(np.max(np.abs(m - y[standing])) * 100)
+        errors.append(np.abs(m - y))
+        worst = float(np.max(np.abs(m - y)) * 100)
         if worst > 10:
             big.append((seat, round(worst, 1)))
+    errors = np.concatenate(errors)
 
     k_tab, good_k = pareto_k(idata, W, Y, presence)
-    flagged = [(s, b, round(float(k_tab.at[s, b]), 2))
-               for s in k_tab.index for b in k_tab.columns
+    flagged = [(s, b, round(float(k_tab.at[s, b]), 2)) for s in k_tab.index for b in k_tab.columns
                if np.isfinite(k_tab.at[s, b]) and good_k is not None and k_tab.at[s, b] > good_k]
-    above_07 = [(s, b, round(float(k_tab.at[s, b]), 2))
-                for s in k_tab.index for b in k_tab.columns
-                if np.isfinite(k_tab.at[s, b]) and k_tab.at[s, b] > diag["pareto_k_list_above"]]
-
+    above = [(s, b, round(float(k_tab.at[s, b]), 2)) for s in k_tab.index for b in k_tab.columns
+             if np.isfinite(k_tab.at[s, b]) and k_tab.at[s, b] > diag["pareto_k_list_above"]]
     sigma = bayes.seat_residual_sigma(Y, mu, presence)
-    floored = sigma <= diag["sigma_floor"] + 1e-15
 
-    group_support_lines = []
-    for gi, group in enumerate(demographics.GROUPS):
-        cells = []
-        for bi, bloc in enumerate(remap.BLOCS):
-            cells.append(f"{100 * s_mean[gi, bi]:.1f} "
-                         f"({100 * s_low[gi, bi]:.1f}-{100 * s_high[gi, bi]:.1f})")
-        group_support_lines.append(f"| {group} | " + " | ".join(cells) + " |")
+    signed = seat_errors(W, Y, presence, mu)
+    corr = float(np.corrcoef(W["MALAY"].reindex(W.index).to_numpy(), signed.to_numpy())[0, 1])
 
     lines = [
-        "# Bayesian group-support model: diagnostics (T9)",
+        f"# Bayesian group-support model: diagnostics (T9) - fit on {YEARS[election]}",
         "",
-        f"Fit on the {TARGET_NAME} Melaka state election ({TARGET}): 28 seats, "
+        f"Fit on the {YEARS[election]} Melaka state election ({election}): 28 seats, "
         f"{len(remap.BLOCS)} blocs, {len(demographics.GROUPS)} voter groups.",
-        "",
         "Absent blocs are fitted only over the blocs that stood in each seat, with Y and mu",
         "renormalised over them (`config/priors.yaml`, `likelihood.absent_bloc`).",
         "",
@@ -184,24 +199,27 @@ def diagnostics_markdown(idata, W, Y, presence, prior_table, mu, wall_time) -> s
         "",
         f"- Sampling (config/priors.yaml): {sampling['draws']} draws, {sampling['tune']} tune, "
         f"{sampling['chains']} chains, target_accept {sampling['target_accept']}, seed {sampling['seed']}.",
-        f"- Wall time: {wall_time:.1f} s.",
+        f"- Wall time: {wall_time:.0f} s (no C++ compiler on this machine, so PyTensor runs in Python).",
         "- Versions: " + ", ".join(f"{k} {v}" for k, v in _versions().items()) + ".",
         "",
         "## PLAN T9 quality gate",
         "",
         "| Condition | Threshold | Observed | Pass |",
         "|---|---|---|---|",
-        f"| R-hat | < {diag['r_hat_max']} | max {rhat_max:.4f} | {'yes' if ok_rhat else 'NO'} |",
-        f"| ESS bulk | > {diag['ess_bulk_min']} | min {ess_min:.0f} | {'yes' if ok_ess else 'NO'} |",
-        f"| Divergences | < {100 * diag['divergence_frac_max']:.0f}% of draws | "
-        f"{diverging} of {n_draws} ({100 * div_frac:.2f}%) | {'yes' if ok_div else 'NO'} |",
+        f"| R-hat | < {diag['r_hat_max']} | max {rhat_max:.4f} | {'yes' if ok[0] else 'NO'} |",
+        f"| ESS bulk | > {diag['ess_bulk_min']} | min {ess_min:.0f} | {'yes' if ok[1] else 'NO'} |",
+        f"| Divergences | < {100 * diag['divergence_frac_max']:.0f}% | {diverging} of {n_draws} "
+        f"({100 * div_frac:.2f}%) | {'yes' if ok[2] else 'NO'} |",
         "",
         "## Prior predictive check (run before the fit)",
         "",
-        "Statewide bloc shares implied by the priors, drawn by each group's share of the",
-        "2021 electorate, against the real result. Passed before fitting.",
+        "Statewide bloc shares implied by the priors, weighted by each group's share of the",
+        f"{YEARS[election]} electorate, against the real result.",
         "",
         _markdown_table(prior_table),
+        "",
+        f"All blocs covered: {'yes' if prior_table.covered.all() else 'NO'}; "
+        f"no 90% interval wider than 50 points: {'yes' if prior_table.width_ok.all() else 'NO'}.",
         "",
         "## Posterior group support S, % (mean and 90% interval)",
         "",
@@ -210,9 +228,10 @@ def diagnostics_markdown(idata, W, Y, presence, prior_table, mu, wall_time) -> s
         "| Group | " + " | ".join(remap.BLOCS) + " |",
         "|---" * (len(remap.BLOCS) + 1) + "|",
     ]
-    for row in group_support_lines:
-        lines.append(row)
-
+    for gi, group in enumerate(demographics.GROUPS):
+        cells = [f"{100 * s_mean[gi, bi]:.1f} ({100 * s_low[gi, bi]:.1f}-{100 * s_high[gi, bi]:.1f})"
+                 for bi in range(len(remap.BLOCS))]
+        lines.append(f"| {group} | " + " | ".join(cells) + " |")
     lines += [
         "",
         f"Dirichlet concentration kappa: mean {float(k_mean):.1f} "
@@ -223,95 +242,190 @@ def diagnostics_markdown(idata, W, Y, presence, prior_table, mu, wall_time) -> s
         f"Mean absolute error of the expected seat shares over the standing cells: "
         f"{100 * errors.mean():.1f} points.",
         "",
-        (f"Seats with an expected share more than 10 points from the result: "
-         + (", ".join(f"{s} ({e} pts)" for s, e in big) if big else "none") + "."),
+        "Seats with an expected share more than 10 points from the result: "
+        + (", ".join(f"{s} ({e} pts)" for s, e in big) if big else "none") + ".",
         "",
         "## Pareto k (ArviZ 0.23)",
         "",
         f"Threshold ArviZ prints (`good_k`): {good_k if good_k is None else round(good_k, 3)}.",
         "",
-        (f"Cells above it: {len(flagged)}"
-         + (": " + "; ".join(f"{s}/{b} k={k}" for s, b, k in flagged) if flagged else ".")),
-        "",
-        (f"Cells above {diag['pareto_k_list_above']}: {len(above_07)}"
-         + (": " + "; ".join(f"{s}/{b} k={k}" for s, b, k in above_07) if above_07 else ".")),
+        f"Cells above it: {len(flagged)}"
+        + (": " + "; ".join(f"{s}/{b} k={k}" for s, b, k in flagged) if flagged else "."),
+        f"Cells above {diag['pareto_k_list_above']}: {len(above)}"
+        + (": " + "; ".join(f"{s}/{b} k={k}" for s, b, k in above) if above else "."),
         "",
         "## Seat residual SD for the simulator",
         "",
-        f"sd(Y - E[mu]) over standing cells, floored at {diag['sigma_floor']}: "
-        f"**{sigma:.4f}**" + (" (the floor bound)" if floored else "")
-        + ".",
+        f"sd(Y - E[mu]) over the standing cells, floored at {diag['sigma_floor']}: "
+        f"**{sigma:.4f}**.",
         "",
-        "## Gate condition 2: no systematic bias by ethnic mix",
+        "## Gate condition 2: systematic bias by ethnic mix",
         "",
-        "Correlation between a seat's Malay share and its signed seat error (standing cells,",
-        "mean over blocs):",
-        "",
-        _bias_by_ethnic_mix(W, raw, mu, presence),
+        f"corr(Malay share, signed seat error) = {corr:+.3f}; near 0 means no systematic bias.",
         "",
     ]
     return "\n".join(lines)
 
 
-def _bias_by_ethnic_mix(W: pd.DataFrame, raw: pd.DataFrame, mu: pd.DataFrame,
-                        presence: pd.DataFrame) -> str:
-    rows = []
-    for seat in W.index:
-        standing = presence.loc[seat].to_numpy(dtype=bool)
-        y = raw.loc[seat].to_numpy(dtype=float)
-        y = y / y.sum() if y.sum() > 0 else y
-        m = mu.loc[seat].to_numpy(dtype=float)[standing]
-        m = m / m.sum()
-        rows.append(float(np.mean(m - y[standing])))
-    signed = pd.Series(rows, index=W.index)
-    malay = W["MALAY"].reindex(W.index)
-    corr = float(np.corrcoef(malay.to_numpy(), signed.to_numpy())[0, 1])
-    return (f"corr(Malay share, signed error) = {corr:+.3f} "
-            f"(near 0 means no systematic bias by ethnic mix).")
+# ---------------------------------------------------------------- the gate (T10 input)
+
+def _w_bar(W, weights) -> pd.Series:
+    return baselines.statewide(W, weights)
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--reuse", action="store_true", help="reuse outputs/bayes/trace.nc")
-    parser.add_argument("--cores", type=int, default=1,
-                        help="chains run in one process by default (reliable under the Windows sandbox)")
-    args = parser.parse_args(argv)
-
-    OUT.mkdir(parents=True, exist_ok=True)
-    W, Y, presence = fit_inputs()
+def gate_comparison(idata_base, W, Y_target, presence_target) -> tuple[pd.DataFrame, dict]:
+    """Score rungs 3 and 4 through the pre-registered gate mechanism."""
+    cfg = load_yaml("backtest.yaml")
+    bt = cfg["backtests"]["SE-14_to_SE-15"]
+    gate = cfg["gate"]
     ballots, stats = ingest.load_ballots(), ingest.load_stats()
-    weights = stats[stats.election == TARGET].set_index("dun_code").votes_valid.sort_index()
+    base = remap.bloc_shares(ballots, stats, BACKTEST_BASE).reindex(W.index)
+    actual = remap.bloc_shares(ballots, stats, BACKTEST_TARGET).reindex(W.index)
+    weights = valid_votes(BACKTEST_BASE)
+    swing = pd.Series(bt["statewide_swing"], dtype=float)
+    affected = [g for g, share in bt["swing_from_groups"].items() if share > 0]
+    w_bar = _w_bar(W, weights)
+    draws, seed = int(gate["draws"]), int(gate["seed"])
+    common = float(gate["common_sigma"])
 
-    print("== 1. Prior predictive check (before any fit) ==")
-    prior_table = prior_predictive_check(W, weights)
-    prior_table.to_csv(OUT / "prior_predictive.csv", float_format="%.4f")
+    # rung 3: the NNLS point estimate, as before
+    S3 = baselines.group_support_nnls(W, base)
+    delta3 = simulate.solve_group_swing(S3, swing, w_bar, groups=affected)
+    shares3 = simulate.rung_shares(base, W, presence_target, S3, delta3,
+                                   sigma=common, draws=draws, seed=seed)
+
+    # rung 4: the posterior draws, with one delta solved at the posterior mean
+    S4_draws = posterior_draws_S(idata_base)
+    S4_mean = pd.DataFrame(S4_draws.mean(axis=0), index=list(demographics.GROUPS),
+                           columns=list(remap.BLOCS))
+    delta4 = simulate.solve_group_swing(S4_mean, swing, w_bar, groups=affected)
+    own4 = bayes.seat_residual_sigma(
+        Y_target, posterior_mu(idata_base, W), remap.bloc_presence(ballots, BACKTEST_BASE).reindex(W.index))
+    shares4_common = simulate.rung_shares(base, W, presence_target, S4_draws, delta4,
+                                          sigma=common, draws=draws, seed=seed)
+    shares4_own = simulate.rung_shares(base, W, presence_target, S4_draws, delta4,
+                                       sigma=own4, draws=draws, seed=seed)
+
+    winner = actual.to_numpy().argmax(axis=1)
+    standing = presence_target.reindex(index=W.index, columns=list(remap.BLOCS)).to_numpy(bool)
+    rows, models = {}, {}
+    for label, shares in (("3 ethnic swing (NNLS)", shares3),
+                          ("4 bayes, common sigma", shares4_common),
+                          ("4 bayes, own sigma", shares4_own)):
+        P = pd.DataFrame(simulate.win_fractions(shares), index=W.index, columns=list(remap.BLOCS))
+        pred = pd.DataFrame(shares.mean(axis=0), index=W.index, columns=list(remap.BLOCS))
+        models[label] = (P, pred)
+        score = evaluate.score(P, pred, actual)
+        cal = evaluate.calibration(P.to_numpy(), winner, standing=standing)
+        rows[label] = {
+            "sigma": common if "common" in label or label.startswith("3") else own4,
+            "brier": score["brier"], "log_loss": score["log_loss"],
+            "seat_error": score["seat_error"], "share_mae": score["share_mae"],
+            "seats_called": score["seats_called"],
+            "reliability": cal["reliability"], "resolution": cal["resolution"],
+            "ece": cal["expected_calibration_error"],
+        }
+    table = pd.DataFrame.from_dict(rows, orient="index")
+    table.index.name = "rung"
+    return table, {"draws": draws, "seed": seed, "own_sigma": own4, "affected": affected,
+                   "delta3": delta3, "delta4": delta4, "S3": S3, "S4_mean": S4_mean}
+
+
+def gate_verdict(table: pd.DataFrame) -> dict:
+    """PLAN T10 conditions, applied to the pre-registered comparison."""
+    r3 = table.loc["3 ethnic swing (NNLS)"]
+    r4 = table.loc["4 bayes, common sigma"]
+    within = r4["brier"] <= r3["brier"] + 0.01
+    passed = bool(r4["brier"] <= r3["brier"]
+                  or (within and r4["reliability"] < r3["reliability"]))
+    return {"r3_brier": float(r3["brier"]), "r4_brier": float(r4["brier"]),
+            "diff": float(r4["brier"] - r3["brier"]), "within_0.01": bool(within),
+            "rel3": float(r3["reliability"]), "rel4": float(r4["reliability"]),
+            "calibration_better": bool(r4["reliability"] < r3["reliability"]),
+            "condition3": passed}
+
+
+# ---------------------------------------------------------------- commands
+
+def _fit(election: str, trace, cores: int, reuse: bool, label: str):
+    W, Y, presence = fit_inputs(election)
+    weights = valid_votes(election)
+    print(f"== prior predictive check before the fit ({YEARS[election]}) ==")
+    prior_table = prior_predictive_check(W, weights, election)
     print(prior_table.round(2).to_string())
-    if not prior_table.covered.all() or not prior_table.width_ok.all():
+    if election == MAIN_ELECTION and not (prior_table.covered.all() and prior_table.width_ok.all()):
         print("\nFAILED: the priors do not cover the 2021 result, or are absurdly wide.")
-        return 1
-    print("\npassed: the priors cover the 2021 result for every bloc and no 90% interval "
-          "exceeds 50 points.\n")
+        return None, prior_table, W, Y, presence
 
-    if args.reuse and TRACE.exists():
+    if reuse and trace.exists():
         import arviz as az
 
-        print(f"== 2. Reusing {TRACE.relative_to(ingest.ROOT)} ==")
-        idata = az.from_netcdf(TRACE)
-        wall_time = float("nan")
+        print(f"\n== reusing {trace.relative_to(ingest.ROOT)} ==")
+        idata, wall = az.from_netcdf(trace), float("nan")
     else:
-        print("== 2. Fitting on 2021 shares ==")
+        print(f"\n== fitting on {YEARS[election]} shares ==")
         start = time.perf_counter()
-        _, idata = bayes.fit_group_support(W, Y, presence, cores=args.cores)
-        wall_time = time.perf_counter() - start
-        idata.to_netcdf(TRACE)
-        print(f"wrote {TRACE.relative_to(ingest.ROOT)} in {wall_time:.1f} s")
+        _, idata = bayes.fit_group_support(W, Y, presence, cores=cores)
+        wall = time.perf_counter() - start
+        idata.to_netcdf(trace)
+        print(f"wrote {trace.relative_to(ingest.ROOT)} in {wall:.0f} s")
 
-    print("== 3. Diagnostics ==")
-    mu, S = posterior_tables(idata, W)
-    markdown = diagnostics_markdown(idata, W, Y, presence, prior_table, mu, wall_time)
-    (OUT / "diagnostics.md").write_text(markdown, encoding="utf-8")
-    print(f"wrote {(OUT / 'diagnostics.md').relative_to(ingest.ROOT)}")
-    print("\n".join(markdown.splitlines()[10:26]))
+    print("\n== diagnostics ==")
+    markdown = diagnostics_markdown(idata, W, Y, presence, election, prior_table, wall)
+    path = OUT / f"diagnostics{label}.md"
+    path.write_text(markdown, encoding="utf-8")
+    print(f"wrote {path.relative_to(ingest.ROOT)}")
+    print("\n".join(markdown.splitlines()[12:20]))
+    return idata, prior_table, W, Y, presence
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", choices=["main", "backtest", "gate"])
+    parser.add_argument("--reuse", action="store_true")
+    parser.add_argument("--cores", type=int, default=int(load_yaml("priors.yaml")["sampling"]["cores"]))
+    args = parser.parse_args(argv)
+    OUT.mkdir(parents=True, exist_ok=True)
+
+    if args.command == "main":
+        idata, *_ = _fit(MAIN_ELECTION, OUT / "trace.nc", args.cores, args.reuse, "")
+        return 0 if idata is not None else 1
+
+    if args.command == "backtest":
+        idata, *_ = _fit(BACKTEST_BASE, OUT / "trace_2018.nc", args.cores, args.reuse, "_2018")
+        return 0 if idata is not None else 1
+
+    import arviz as az
+
+    main_trace, base_trace = OUT / "trace.nc", OUT / "trace_2018.nc"
+    if not main_trace.exists() or not base_trace.exists():
+        print(f"need both traces: {main_trace.name} and {base_trace.name}")
+        return 1
+    W, Y_target, presence_target = fit_inputs(BACKTEST_TARGET)
+    idata_base = az.from_netcdf(base_trace)
+    table, extra = gate_comparison(idata_base, W, Y_target, presence_target)
+    verdict = gate_verdict(table)
+    BACKTEST_OUT.mkdir(parents=True, exist_ok=True)
+    table.to_csv(BACKTEST_OUT / "bayes_gate.csv", float_format="%.6f")
+
+    pd.set_option("display.width", 200)
+    print(f"== T10 gate: 2018 -> 2021, both rungs through the simulator mechanism ==")
+    print(f"draws {extra['draws']}, seed {extra['seed']}, swing from groups {extra['affected']}, "
+          f"rung-4 fitted sigma {extra['own_sigma']:.4f}\n")
+    print(table.round(4).to_string())
+    print("\nSolved group swings (log-ratio, MALAY):")
+    print("  rung 3:", {b: round(float(extra['delta3'][demographics.GROUPS.index('MALAY'), i]), 4)
+                       for i, b in enumerate(remap.BLOCS)})
+    print("  rung 4:", {b: round(float(extra['delta4'][demographics.GROUPS.index('MALAY'), i]), 4)
+                       for i, b in enumerate(remap.BLOCS)})
+    print("\nPLAN T10 condition 3 (Brier, common sigma 0.05):")
+    print(f"  rung 3 {verdict['r3_brier']:.4f}, rung 4 {verdict['r4_brier']:.4f}, "
+          f"difference {verdict['diff']:+.4f}")
+    print(f"  within 0.01: {verdict['within_0.01']}; reliability rung3 {verdict['rel3']:.4f} "
+          f"vs rung4 {verdict['rel4']:.4f} -> calibration better: {verdict['calibration_better']}")
+    print(f"  condition 3 passes: {verdict['condition3']}")
+    print(f"\nwrote {(BACKTEST_OUT / 'bayes_gate.csv').relative_to(ingest.ROOT)}")
     return 0
 
 
