@@ -43,6 +43,9 @@ scenarios:
     turnout_indian:  {dist: beta, a: 16, b: 4}       # mean 0.80
     bersama_share: {dist: beta, a: 2, b: 48}         # mean 4%
     bersama_from_ph: {dist: beta, a: 6, b: 4}        # mean 0.60
+    # Added 2026-11-11 (see bn_defection_reason and statewide_error_reason below).
+    bn_defection: {dist: beta, a: 1.5, b: 13.5}      # mean 0.10
+    statewide_error: {dist: normal, mu: 0.0, sigma: 0.075}
     reason: PLAN 7.3's starting values, unchanged.
 
   consolidation:
@@ -57,6 +60,8 @@ scenarios:
     turnout_indian:  {dist: beta, a: 17, b: 3}       # mean 0.85
     bersama_share: {dist: beta, a: 2, b: 48}
     bersama_from_ph: {dist: beta, a: 6, b: 4}
+    bn_defection: {dist: beta, a: 1, b: 19}          # mean 0.05, consolidation keeps BN voters
+    statewide_error: {dist: normal, mu: 0.0, sigma: 0.075}
     reason: >-
       PLAN 7.1's story: higher lambda, a larger Malay swing to MUAFAKAT, and a
       smooth transfer from UMNO to PN. Centres chosen against the plan's evidence:
@@ -79,6 +84,8 @@ scenarios:
     turnout_indian:  {dist: beta, a: 18, b: 2}       # mean 0.90
     bersama_share: {dist: beta, a: 2, b: 48}
     bersama_from_ph: {dist: beta, a: 4, b: 4}        # mean 0.50, it takes less from PH
+    bn_defection: {dist: beta, a: 3, b: 9}           # mean 0.25, friction reaches BN's own voters
+    statewide_error: {dist: normal, mu: 0.0, sigma: 0.075}
     reason: >-
       PLAN 7.1's story: lower lambda, transfer friction in the PAS/Wawasan/Gerakan
       seats, non-Malay turnout near 1. The transfer multiplier drops to 0.30 because
@@ -97,12 +104,47 @@ scenarios:
     turnout_indian:  {dist: beta, a: 5, b: 5}        # mean 0.50
     bersama_share: {dist: beta, a: 2, b: 48}
     bersama_from_ph: {dist: beta, a: 6, b: 4}
+    bn_defection: {dist: beta, a: 1.5, b: 13.5}      # mean 0.10, as base
+    statewide_error: {dist: normal, mu: 0.0, sigma: 0.075}
     reason: >-
       PLAN 7.1's story: Chinese and Indian turnout well below Malay turnout rather
       than a switch to MUAFAKAT, which is how about two thirds of Johor's Chinese PH
       drop arrived. Group swings stay close to base; the scenario lives in turnout.
       The turnout multipliers are relative to Malay turnout, so 0.50 means non-Malay
       turnout at half the Malay rate, a severe but not impossible case.
+
+# ADDED 2026-11-11, AFTER the 10,000-draw forecast had been seen (not pre-registered).
+# The owner judged P(MUAFAKAT >= 15) = 99.5% too confident; a read-only diagnosis
+# found two sources of uncertainty the model had no parameter for. Logged in
+# docs/decisions.md. Not tuned to a target number: the error scale comes from the
+# backtest, the defection centres follow each scenario's story.
+statewide_error_reason: >-
+  One draw per simulation, the same in every seat: a share moved from MUAFAKAT to PH
+  (positive) or from PH to MUAFAKAT (negative), clipped so no share goes below zero,
+  only in seats where both stand. It stands for the error of the whole scenario
+  story, which the per-seat noise (independent across seats, so it cancels in the
+  seat total) and the scenario deltas (narrow, centred on the stories) do not
+  carry. Scale 0.075: in the only backtest that shares today's boundaries
+  (2018 -> 2021), the pre-registered advance guess put PH at 43.3% statewide and
+  the result was 35.8%, a 7.5-point miss (config/backtest.yaml, docs/decisions.md
+  T6/T7). One observation, so this is a rough scale, not an estimate; a normal, not
+  a StudentT, so it does not add a heavier tail on top of the deltas'.
+bn_defection_reason: >-
+  The remap gives MUAFAKAT every 2021 BN vote (MUAFAKAT = BN + lambda * PN), so the
+  pact could lose its own BN voters only through transfer_umno_to_pn, which acts in
+  the 5 PAS/Wawasan/Gerakan seats. bn_defection is the fraction of a seat's 2021 BN
+  share that does not follow to MUAFAKAT in the other 23 seats, where the pact's
+  candidate is from BN (those 5 seats are skipped so the loss is not counted twice).
+  Centres follow the scenario stories: base and abstention 0.10, consolidation 0.05,
+  weak_transfer 0.25. There is no Melaka data on this; these are assumptions for the
+  owner to review.
+bn_defection_split: {PH: 0.40, BERSATU: 0.30, abstain: 0.30}
+bn_defection_split_reason: >-
+  Where defecting BN voters go. An assumption, not data: PH and BERSATU are the two
+  other camps a 2021 BN voter could plausibly move to, and abstention is common when
+  a voter rejects their own side's pact. A target that does not stand in the seat
+  abstains instead (it is not routed through the absent-camp transfers, which would
+  hand part of it back to MUAFAKAT).
 
 # How a camp that did not stand in a seat hands its share on (PLAN 3.4). Shares in
 # `abstain` are dropped; the rest are rescaled so the seat still sums to 1.

@@ -49,6 +49,8 @@ Dirichlet concentrations on each group's support over [BN, PH, PN, OTHER]:
 | turnout_indian | 0.811 | 0.861 | 0.911 | 0.497 |
 | bersama_share | 0.034 | 0.034 | 0.034 | 0.034 |
 | bersama_from_ph | 0.607 | 0.608 | 0.498 | 0.607 |
+| bn_defection | 0.083 | 0.036 | 0.233 | 0.083 |
+| statewide_error | 0.001 | -0.000 | 0.002 | 0.001 |
 
 Independent variables in the seat table are point probabilities per camp;
 the 80% interval is that camp's own share interval, not a joint region, so a
@@ -69,14 +71,14 @@ forecast. See docs/decisions.md for the two errata.
 
 | Camp | Expected seats | P(reach 15 seats) |
 |---|---|---|
-| MUAFAKAT | 23.1 | 99.5% |
-| PH | 4.5 | 0.2% |
-| BERSATU | 0.3 | n/a |
+| MUAFAKAT | 22.1 | 92.9% |
+| PH | 5.5 | 4.1% |
+| BERSATU | 0.4 | n/a |
 | BERSAMA | 0.0 | n/a |
 | OTHER | 0.0 | n/a |
-| PH + BERSATU (post-election combination) | - | 0.3% |
+| PH + BERSATU (post-election combination) | - | 5.8% |
 
-P(no camp reaches 15): 0.3%.
+P(no camp reaches 15): 3.0%.
 
 ## Limitations
 
@@ -90,8 +92,11 @@ P(no camp reaches 15): 0.3%.
   electorate has grown about 39%.
 - No Melaka-specific opinion poll. The scenario parameters carry the forecast and
   the tornado chart shows which assumptions matter.
-- The intervals do not include model error: in the 2018 to 2021 backtest the
-  expected seat error was about 12.5 seats, far wider than the 80% intervals here.
+- Model error is only partly included. Since 2026-11-11 the draws carry a shared
+  statewide error (sd 7.5 points, the 2018 to 2021 backtest's statewide miss) and
+  a BN-defection parameter, added after the first run was judged too confident
+  and not pre-registered. In that backtest the expected seat counts were 12.5
+  seats away in total (about 6 seats misplaced, 21 of 28 called correctly).
 
 ## Disclosure
 

@@ -88,15 +88,22 @@ kappa 48.4; seat residual SD 0.0606; R-hat 1.0017, ESS bulk 1031, 0 divergences,
 0 of 28 seats above ArviZ's Pareto-k threshold.
 
 **Forecast (10,000 draws, seed 2026, four equally weighted scenarios):**
-MUAFAKAT **23.1 expected seats**, PH 4.6, BERSATU 0.3;
-**P(MUAFAKAT >= 15) = 99.5%**, P(no camp >= 15) = 0.3%.
-Per scenario: base 23.7/4.3, consolidation 23.9/4.1, weak_transfer 20.4/6.4,
-abstention 24.4/3.5. Ratings: 23 Safe, 2 Likely, 3 Lean.
-Closest seats: N.17 (67%), N.13 (74%), N.24 (76%). Safe DAP seats PH 0.89-1.00.
+Revised 11 Nov after the first run (99.5%) was judged too confident: a shared
+statewide error (Normal sd 0.075, from the backtest's 7.5-point statewide miss) and
+`bn_defection` (share of 2021 BN voters not following to MUAFAKAT, skipped in the 5
+PAS/Wawasan/Gerakan seats) were added - not pre-registered, see `docs/decisions.md`.
+MUAFAKAT **22.1 expected seats**, PH 5.5, BERSATU 0.4;
+**P(MUAFAKAT >= 15) = 92.9%**, P(PH >= 15) 4.1%, P(PH+BERSATU >= 15) 5.8%,
+P(no camp >= 15) = 3.0%. P(MUAFAKAT >= 15) by scenario: base 98.9%, consolidation
+99.6%, weak_transfer 74.0%, abstention 99.2%. Expected seats per scenario: base
+23.2/4.8, consolidation 23.8/4.2, weak_transfer 17.2/9.2, abstention 24.2/3.7.
+Ratings: 13 Safe, 12 Likely, 3 Lean. Closest seats: N.17 (63%), N.13 (73%),
+N.24 (77%) - all transfer-party seats. First run, for the record: 23.1 seats, 99.5%.
 
-**Tornado:** the scenario choice dominates (weak_transfer moves expected seats by
-3.1); then the UMNO-to-PN transfer (0.5) and the Malay swing (0.3); no single
-parameter moves P(MUAFAKAT >= 15) off 99% within its 10th-90th percentile range.
+**Tornado (base scenario):** the scenario choice dominates (weak_transfer, 4.6
+seats), then the statewide error (2.3), the UMNO-to-PN transfer (0.5). One parameter
+at a time still leaves P(MUAFAKAT >= 15) near 1 in base; the majority risk comes from
+combinations, mostly in weak_transfer.
 
 ## 5. Decisions and errata worth knowing
 

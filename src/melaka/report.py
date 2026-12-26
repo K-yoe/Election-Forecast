@@ -103,6 +103,8 @@ def parameter_quantiles(scenario: dict, draws: int = 8000, seed: int = 2026) -> 
     rows["transfer_umno_to_pn"] = params["transfer_umno_to_pn"]
     rows["bersama_share"] = params["bersama_share"]
     rows["bersama_from_ph"] = params["bersama_from_ph"]
+    rows["bn_defection"] = params["bn_defection"]
+    rows["statewide_error"] = params["statewide_error"]
     for i, group in enumerate(("malay", "chinese", "indian")):
         rows[f"delta_{group}"] = params["delta"][:, i, list(CAMPS).index("MUAFAKAT")]
     rows["delta_bersatu_malay"] = params["delta"][:, 0, list(CAMPS).index("BERSATU")]
@@ -134,6 +136,8 @@ def params_from(values: dict, draws: int = 1) -> dict:
         "transfer_umno_to_pn": np.full(draws, float(values["transfer_umno_to_pn"])),
         "bersama_share": np.full(draws, float(values["bersama_share"])),
         "bersama_from_ph": np.full(draws, float(values["bersama_from_ph"])),
+        "bn_defection": np.full(draws, float(values["bn_defection"])),
+        "statewide_error": np.full(draws, float(values["statewide_error"])),
     }
 
 
@@ -146,8 +150,8 @@ def tornado(inputs: dict, path, scenario: str = "base", draws: int = 1500,
     table for each other scenario with its parameters at their medians.
 
     The chart is drawn on expected MUAFAKAT seats rather than on P(MUAFAKAT >= 15),
-    because that probability sits at 0.99 and is saturated: no single assumption in
-    the pre-registered range moves it, which is itself the result. Seat counts are
+    because in the base scenario that probability sits near 1 and one assumption at a
+    time barely moves it; the majority risk comes from combinations. Seat counts are
     continuous, so the chart can still show which assumption matters.
     """
     import matplotlib
@@ -262,7 +266,8 @@ def methods_note(run: dict, majority: dict, table: pd.DataFrame) -> str:
             for sc in cfg["scenarios"]) + " |"
           for name in ("lambda", "transfer_umno_to_pn", "delta_malay", "delta_chinese",
                        "delta_indian", "delta_bersatu_malay", "turnout_chinese",
-                       "turnout_indian", "bersama_share", "bersama_from_ph")],
+                       "turnout_indian", "bersama_share", "bersama_from_ph", "bn_defection",
+                       "statewide_error")],
         "",
         "Independent variables in the seat table are point probabilities per camp;",
         "the 80% interval is that camp's own share interval, not a joint region, so a",
@@ -305,8 +310,11 @@ def methods_note(run: dict, majority: dict, table: pd.DataFrame) -> str:
         "  electorate has grown about 39%.",
         "- No Melaka-specific opinion poll. The scenario parameters carry the forecast and",
         "  the tornado chart shows which assumptions matter.",
-        "- The intervals do not include model error: in the 2018 to 2021 backtest the",
-        "  expected seat error was about 12.5 seats, far wider than the 80% intervals here.",
+        "- Model error is only partly included. Since 2026-11-11 the draws carry a shared",
+        "  statewide error (sd 7.5 points, the 2018 to 2021 backtest's statewide miss) and",
+        "  a BN-defection parameter, added after the first run was judged too confident",
+        "  and not pre-registered. In that backtest the expected seat counts were 12.5",
+        "  seats away in total (about 6 seats misplaced, 21 of 28 called correctly).",
         "",
         "## Disclosure",
         "",

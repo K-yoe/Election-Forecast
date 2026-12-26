@@ -207,15 +207,23 @@ def main(argv=None) -> int:
         for key in ("P_MUAFAKAT>=15", "P_PH>=15", "P_PH+BERSATU>=15", "P_no_camp>=15"):
             summary.append(f"| {key.replace('_', ' ').replace('P ', 'P(')}) | "
                            f"{100 * result['majority'][key]:.1f}% |")
+        per_scenario_majority = ", ".join(
+            f"{name} {100 * block['majority']['P_MUAFAKAT>=15']:.1f}%"
+            for name, block in result["per_scenario"].items())
         summary += [
             "",
             "PH + BERSATU is a post-election combination, not a declared coalition.",
             "",
-            "**Conditional on the model.** These intervals exclude model error: in the",
-            "2018 to 2021 backtest the expected seat counts were 12.5 seats away in",
-            "forecast largely restates the 2021 combined result for the pact's parties",
-            "plus the pre-registered group change, and the 0.5% non-majority mass comes",
-            "from the tails of the Malay-swing prior rather than from measured 2026 risk.",
+            "**Conditional on the model.** The draws include a shared statewide error",
+            "(sd 7.5 points, the size of the 2018 to 2021 backtest's statewide miss) and",
+            "a BN-defection parameter. Both were added on 2026-11-11 after the first run",
+            "(99.5%) was judged too confident, and are not pre-registered; see",
+            "docs/decisions.md. They do not cover every way the model can be wrong: in",
+            "that backtest the expected seat counts were 12.5 seats away in total, about",
+            "6 seats misplaced, with 21 of 28 called correctly. The forecast starts from",
+            "each seat's 2021 result, so it largely restates the 2021 combined result for",
+            "the pact's parties plus the assumed changes. P(MUAFAKAT >= 15) by scenario:",
+            f"{per_scenario_majority}.",
         ]
         summary += ["", "## Expected seats", "", "| Camp | Expected |", "|---|---|"]
         for camp, seats in result["majority"]["expected_seats"].items():
@@ -239,12 +247,16 @@ def main(argv=None) -> int:
                 row = table.loc[seat]
                 summary.append(f"| {seat} | {100 * row['P_MUAFAKAT']:.1f}% | "
                                f"{100 * row['P_PH']:.1f}% | {100 * row['P_BERSATU']:.1f}% |")
+        moved = pd.concat([tornado["prob_p10"], tornado["prob_p90"]]).dropna()
+        lowest = float(moved.min()) if len(moved) else float("nan")
         summary += ["", "## Seat table", "", report.seat_table_markdown(table),
                     "", "## Assumption sensitivity", "",
-                    "Tornado chart: `tornado.png`. P(MUAFAKAT reaches 15) is "
-                    f"{100 * float(tornado['base_probability'].iloc[0]):.1f}% with every parameter at its median, "
-                    "and no single assumption in the pre-registered range moves it below 99%. "
-                    "The chart therefore varies expected seats; largest swings:", ""]
+                    "Tornado chart: `tornado.png`, base scenario. P(MUAFAKAT reaches 15) is "
+                    f"{100 * float(tornado['base_probability'].iloc[0]):.1f}% with every parameter at its median; "
+                    "moving one assumption at a time to its own 10th or 90th percentile (or "
+                    f"switching scenario) takes it as low as {100 * lowest:.1f}%. "
+                    "The majority comes from combinations of assumptions, so the chart varies "
+                    "expected seats; largest swings:", ""]
         for row in tornado.head(5).itertuples():
             if np.isfinite(row.seats_p90):
                 summary.append(f"- {row.parameter}: {row.seats_p10:.1f} to "

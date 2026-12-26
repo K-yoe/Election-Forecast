@@ -1,13 +1,13 @@
 {
-  "P_MUAFAKAT>=15": 0.9954,
-  "P_PH>=15": 0.0016,
-  "P_PH+BERSATU>=15": 0.003,
-  "P_no_camp>=15": 0.003,
+  "P_MUAFAKAT>=15": 0.9293,
+  "P_PH>=15": 0.0411,
+  "P_PH+BERSATU>=15": 0.0577,
+  "P_no_camp>=15": 0.0296,
   "expected_seats": {
-    "MUAFAKAT": 23.1101,
-    "PH": 4.5486,
-    "BERSATU": 0.3373,
-    "BERSAMA": 0.0028,
+    "MUAFAKAT": 22.0814,
+    "PH": 5.4837,
+    "BERSATU": 0.4312,
+    "BERSAMA": 0.0025,
     "OTHER": 0.0012
   },
   "n_seats": 28

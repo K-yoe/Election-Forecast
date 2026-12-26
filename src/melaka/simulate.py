@@ -192,8 +192,23 @@ SCENARIOS_CFG = "scenarios.yaml"
 SCENARIO_KEYS = (
     "lambda", "transfer_umno_to_pn", "delta_malay", "delta_chinese", "delta_indian",
     "delta_bersatu_malay", "turnout_chinese", "turnout_indian", "bersama_share",
-    "bersama_from_ph",
+    "bersama_from_ph", "bn_defection", "statewide_error",
 )
+
+
+def _check_defection_split(split) -> dict:
+    """bn_defection_split: known camps (not MUAFAKAT) or 'abstain', summing to 1."""
+    if not isinstance(split, dict) or not split:
+        raise ValueError("bn_defection_split must map camps (or 'abstain') to fractions")
+    unknown = set(split) - set(CAMPS) - {"abstain"}
+    if unknown:
+        raise ValueError(f"bn_defection_split names unknown camps {sorted(unknown)}")
+    if "MUAFAKAT" in split:
+        raise ValueError("bn_defection_split cannot send defecting BN voters back to MUAFAKAT")
+    total = sum(float(v) for v in split.values())
+    if abs(total - 1.0) > 1e-9:
+        raise ValueError(f"bn_defection_split must sum to 1, got {total}")
+    return split
 
 
 def scenario_config(scenarios_cfg: dict | None = None) -> dict:
@@ -214,6 +229,9 @@ def scenario_config(scenarios_cfg: dict | None = None) -> dict:
             raise ValueError(f"scenario {name} is missing {missing}")
         if scenario["transfer_umno_to_pn"].get("dist") is None:
             raise ValueError(f"scenario {name} transfer_umno_to_pn has no distribution")
+        if scenario["bn_defection"].get("dist") != "beta":
+            raise ValueError(f"scenario {name} bn_defection must be a beta (a fraction in [0, 1])")
+    _check_defection_split(cfg.get("bn_defection_split"))
     for absent, rule in cfg["transfers"].items():
         if absent == "reason":
             continue
@@ -239,6 +257,8 @@ def _sample(spec: dict, rng, size: int) -> np.ndarray:
         return rng.beta(float(spec["a"]), float(spec["b"]), size)
     if dist == "studentt":
         return float(spec["mu"]) + float(spec["sigma"]) * rng.standard_t(int(spec["nu"]), size)
+    if dist == "normal":
+        return float(spec["mu"]) + float(spec["sigma"]) * rng.standard_normal(size)
     raise ValueError(f"unsupported distribution {dist!r} in config/scenarios.yaml")
 
 
@@ -264,6 +284,8 @@ def draw_scenario_params(scenario: dict, draws: int, rng) -> dict:
         "transfer_umno_to_pn": _sample(scenario["transfer_umno_to_pn"], rng, draws),
         "bersama_share": _sample(scenario["bersama_share"], rng, draws),
         "bersama_from_ph": _sample(scenario["bersama_from_ph"], rng, draws),
+        "bn_defection": _sample(scenario["bn_defection"], rng, draws),
+        "statewide_error": _sample(scenario["statewide_error"], rng, draws),
     }
 
 
@@ -357,10 +379,52 @@ def bersama_layer(share, presence, bersama_share: float, bersama_from_ph: float)
     return share
 
 
-def seat_shares(S, params, i, W, presence, y21, boost_seats, sigma, rng,
-                rules: dict | None = None) -> np.ndarray:
-    """One draw's seats x camps shares (PLAN T11 steps 4-9)."""
+def bn_defection(share, presence, bn21, fraction: float, skip_seats, split: dict) -> np.ndarray:
+    """Move `fraction` of each seat's 2021 BN share off MUAFAKAT, by `split`.
+
+    Seats in skip_seats (the PAS/Wawasan/Gerakan seats, already covered by
+    transfer_umno_to_pn) are left alone. A target camp that does not stand in the
+    seat, and the 'abstain' part, leave the seat; the caller renormalises.
+    """
+    share = np.array(share, dtype=float, copy=True)
+    standing = np.asarray(presence, dtype=bool)
     camps = list(CAMPS)
+    mu = camps.index("MUAFAKAT")
+    active = np.ones(share.shape[0], dtype=bool)
+    active[np.asarray(list(skip_seats), dtype=int)] = False
+    lost = np.minimum(float(fraction) * np.asarray(bn21, dtype=float), share[:, mu]) * active
+    share[:, mu] -= lost
+    for target, part in split.items():
+        if target == "abstain":
+            continue
+        ti = camps.index(target)
+        share[:, ti] += lost * float(part) * standing[:, ti]
+    return share
+
+
+def statewide_shift(share, presence, error: float) -> np.ndarray:
+    """Move `error` of share from MUAFAKAT to PH (negative: the other way) in every
+    seat where both stand, clipped so neither share goes below zero."""
+    share = np.array(share, dtype=float, copy=True)
+    standing = np.asarray(presence, dtype=bool)
+    camps = list(CAMPS)
+    mu, ph = camps.index("MUAFAKAT"), camps.index("PH")
+    both = standing[:, mu] & standing[:, ph]
+    move = np.clip(float(error), -share[:, ph], share[:, mu]) * both
+    share[:, mu] -= move
+    share[:, ph] += move
+    return share
+
+
+def seat_shares(S, params, i, W, presence, y21, boost_seats, sigma, rng,
+                rules: dict | None = None, defection_split: dict | None = None) -> np.ndarray:
+    """One draw's seats x camps shares (PLAN T11 steps 4-9, plus the 2026-11-11
+    BN defection and shared statewide error; see config/scenarios.yaml)."""
+    camps = list(CAMPS)
+    defection = float(params["bn_defection"][i])        # KeyError if a caller omits them
+    error = float(params["statewide_error"][i])
+    split = _check_defection_split(defection_split if defection_split is not None
+                                   else scenario_config()["bn_defection_split"])
     lam = float(params["lambda"][i])
     base = remap.remap_to_2026(S, lam)
     new = swing_camps(base, params["delta"][i])
@@ -375,8 +439,11 @@ def seat_shares(S, params, i, W, presence, y21, boost_seats, sigma, rng,
             params["transfer_umno_to_pn"][i])
     share = transfer_absent(share, presence,
                             rules if rules is not None else scenario_config()["transfers"])
+    bn21 = np.asarray(y21, dtype=float)[:, list(remap.BLOCS).index("BN")]
+    share = bn_defection(share, presence, bn21, defection, boost_seats, split)
     share = bersama_layer(share, presence, float(params["bersama_share"][i]),
                           float(params["bersama_from_ph"][i]))
+    share = statewide_shift(share, presence, error)
     share = np.where(np.asarray(presence, dtype=bool), share, 0.0)
     share = np.clip(share, 0.0, None)
     total = share.sum(axis=1, keepdims=True)
@@ -457,7 +524,8 @@ def simulate_forecast(S_draws, W, presence, y21, boost_seats, sigma, draws: int 
         block = np.empty((n, n_seats, len(camps)))
         for d in range(n):
             block[d] = seat_shares(S_draws[picked[d]], params, d, W, presence, y21,
-                                   boost_seats, sigma, rng, cfg["transfers"])
+                                   boost_seats, sigma, rng, cfg["transfers"],
+                                   cfg["bn_defection_split"])
         all_shares[position:position + n] = block
         position += n
         counts_scenario = seat_counts(block)
@@ -492,6 +560,8 @@ def run_fixed(params: dict, S_draws, W, presence, y21, boost_seats, sigma,
     """
     sigma, draws, seed = check_sim_inputs(sigma, draws, seed)
     rng = np.random.default_rng(seed)
+    cfg = scenario_config()
+    rules = rules if rules is not None else cfg["transfers"]
     presence_arr = np.asarray(presence, dtype=bool)
     seats = list(presence.index) if hasattr(presence, "index") else [
         f"seat{i}" for i in range(W.shape[0])]
@@ -509,7 +579,7 @@ def run_fixed(params: dict, S_draws, W, presence, y21, boost_seats, sigma,
             else:
                 single[key] = value
         block[d] = seat_shares(S_draws[picked[d]], single, 0, W, presence_arr, y21,
-                               boost_seats, sigma, rng, rules)
+                               boost_seats, sigma, rng, rules, cfg["bn_defection_split"])
     counts = seat_counts(block)
     return {
         "counts": counts,

@@ -168,15 +168,19 @@ def build():
         f"(BN and PN). The simulation puts it on {expected['MUAFAKAT']:.1f} seats with an 80% "
         f"interval of {DATA['counts_summary']['p10']:.0f} to {DATA['counts_summary']['p90']:.0f}; "
         f"PH is on {expected['PH']:.1f}. In the 28-seat assembly a camp needs 15 seats to govern, "
-        f"so the forecast's central question is already decided by the seat distribution: every one "
-        f"of the four pre-registered scenarios produces a MUAFAKAT majority, and the weakest of them "
-        f"(weak_transfer) still expects {DATA['scenarios'][3]['MUAFAKAT']:.1f} seats.")
+        f"so the central question is whether MUAFAKAT reaches 15. It does in "
+        f"{100 * majority['P_MUAFAKAT>=15']:.1f}% of draws. Three of the four scenarios put it near "
+        f"certainty; the weakest (weak_transfer) expects {DATA['scenarios'][3]['MUAFAKAT']:.1f} seats "
+        f"and carries most of the chance that it falls short.")
     document.add_paragraph(
-        "Read the probabilities as conditional on the model. The reported intervals combine "
-        "posterior uncertainty, scenario uncertainty and seat-level noise; they do not include model "
-        "error. In the single boundary-consistent backtest (2018 to 2021) the expected seat counts "
-        "were 12.5 seats away in total, about 6 seats misplaced with 21 of 28 called correctly, which "
-        f"is far wider than the intervals here. Seat noise sigma is {run_block['sigma_seat']:.3f}.")
+        "Read the probabilities as conditional on the model. The draws combine posterior uncertainty, "
+        "scenario uncertainty, seat-level noise and, since 11 November, two terms added after the first "
+        "run (99.5%) was judged too confident: a shared statewide error with a standard deviation of 7.5 "
+        "points, the size of the 2018 to 2021 backtest's statewide miss, and a share of 2021 BN voters "
+        "who do not follow BN into the pact. Neither was pre-registered; both are recorded in the "
+        "decision log. They still do not cover every way the model can be wrong: in that backtest the "
+        "expected seat counts were 12.5 seats away in total, about 6 seats misplaced with 21 of 28 "
+        f"called correctly. Seat noise sigma is {run_block['sigma_seat']:.3f}.")
 
     # ---------------- probabilities by seat
     document.add_heading("2. Win probability, seat by seat", level=1)
@@ -250,9 +254,9 @@ def build():
     document.add_paragraph(
         "The tornado chart varies one assumption at a time from its 10th to its 90th percentile with "
         "everything else at the median, and shows the effect on expected MUAFAKAT seats. The scenario "
-        "choice dominates; no single parameter moves the majority probability off near-certainty. The "
-        "chart is drawn on seats rather than on P(MUAFAKAT reaches 15) because that probability is "
-        "saturated at 99.5% and would show an empty chart.")
+        "choice dominates, followed by the shared statewide error. In the base scenario no single "
+        "parameter moves the majority probability off near-certainty; the risk in the headline comes "
+        "from combinations, mostly inside weak_transfer, so the chart is drawn on seats.")
     picture(document, "chart_tornado_original.png", width=16.0,
             caption="Tornado: which assumption moves the answer. Dotted line marks the 15-seat majority.")
 

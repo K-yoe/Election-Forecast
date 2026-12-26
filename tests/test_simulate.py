@@ -202,12 +202,14 @@ def _sim_inputs():
     return W, y21, presence, S
 
 
-def _params(draws=1, lam=1.0, delta=None, turnout=1.0, boost=1.0, bshare=0.0, bfrom=0.0):
+def _params(draws=1, lam=1.0, delta=None, turnout=1.0, boost=1.0, bshare=0.0, bfrom=0.0,
+            defection=0.0, error=0.0):
     d = np.zeros((draws, len(GROUPS), len(CAMPS))) if delta is None else np.asarray(delta, float)
     t = np.full((draws, len(GROUPS)), turnout, dtype=float)
     return {"lambda": np.full(draws, lam), "delta": d, "turnout": t,
             "transfer_umno_to_pn": np.full(draws, boost), "bersama_share": np.full(draws, bshare),
-            "bersama_from_ph": np.full(draws, bfrom)}
+            "bersama_from_ph": np.full(draws, bfrom), "bn_defection": np.full(draws, defection),
+            "statewide_error": np.full(draws, error)}
 
 
 def test_seat_shares_sum_to_one_and_absent_camps_are_exactly_zero():
@@ -407,3 +409,124 @@ def test_simulators_reject_a_missing_or_negative_sigma():
     for bad in (float("nan"), -0.1):
         with pytest.raises(ValueError, match="sigma"):
             simulate.simulate_forecast(np.stack([S.to_numpy()]), sigma=bad, **kwargs)
+
+
+# ---------- 2026-11-11: BN defection and the shared statewide error ----------
+
+SPLIT = {"PH": 0.4, "BERSATU": 0.3, "abstain": 0.3}
+
+
+def _all_standing_share(params, boost_seats=(), presence=None):
+    W, y21, pres, S = _sim_inputs()
+    if presence is None:
+        pres = pres.copy()
+        pres["BERSATU"] = True
+        presence = pres
+    return simulate.seat_shares(S.to_numpy(), params, 0, W.to_numpy(), presence.to_numpy(),
+                                y21.to_numpy(), list(boost_seats), sigma=0.0,
+                                rng=np.random.default_rng(3), defection_split=SPLIT), y21
+
+
+def test_bn_defection_moves_that_fraction_of_the_2021_bn_vote_by_the_split():
+    from melaka import remap
+
+    share, y21 = _all_standing_share(_params(defection=0.2))
+    base = remap.remap_to_2026(y21, 1.0).to_numpy()
+    lost = 0.2 * y21["BN"].to_numpy()
+    expected = base.copy()
+    expected[:, CAMPS.index("MUAFAKAT")] -= lost
+    expected[:, CAMPS.index("PH")] += 0.4 * lost
+    expected[:, CAMPS.index("BERSATU")] += 0.3 * lost
+    expected /= expected.sum(axis=1, keepdims=True)      # the abstaining 30% leaves the seat
+    _close(share, expected, atol=5e-6)
+
+
+def test_bn_defection_skips_the_seats_already_covered_by_the_transfer_multiplier():
+    with_defection, _ = _all_standing_share(_params(defection=0.3), boost_seats=[0])
+    without, _ = _all_standing_share(_params(defection=0.0), boost_seats=[0])
+    _close(with_defection[0], without[0], atol=1e-12)
+    assert with_defection[1, CAMPS.index("MUAFAKAT")] < without[1, CAMPS.index("MUAFAKAT")]
+
+
+def test_bn_defection_to_a_camp_that_does_not_stand_abstains():
+    W, y21, presence, S = _sim_inputs()       # BERSATU stands, BERSAMA does not
+    presence = presence.copy()
+    presence["BERSATU"] = False
+    share, _ = _all_standing_share(_params(defection=0.3), presence=presence)
+    _close(share[:, CAMPS.index("BERSATU")], 0.0)
+    _close(share.sum(axis=1), np.ones(len(SEATS3)))
+
+
+def test_statewide_error_moves_the_same_amount_from_muafakat_to_ph_in_every_seat():
+    moved, _ = _all_standing_share(_params(error=0.05))
+    still, _ = _all_standing_share(_params(error=0.0))
+    _close(moved[:, CAMPS.index("PH")] - still[:, CAMPS.index("PH")], 0.05, atol=1e-6)   # renormalising the 1e-6 log-ratio guard
+    _close(still[:, CAMPS.index("MUAFAKAT")] - moved[:, CAMPS.index("MUAFAKAT")], 0.05, atol=1e-6)   # renormalising the 1e-6 log-ratio guard
+
+
+def test_a_negative_statewide_error_moves_share_towards_muafakat():
+    moved, _ = _all_standing_share(_params(error=-0.05))
+    still, _ = _all_standing_share(_params(error=0.0))
+    _close(moved[:, CAMPS.index("MUAFAKAT")] - still[:, CAMPS.index("MUAFAKAT")], 0.05, atol=1e-6)   # renormalising the 1e-6 log-ratio guard
+
+
+def test_a_huge_statewide_error_cannot_push_a_share_below_zero():
+    share, _ = _all_standing_share(_params(error=0.95))
+    assert (share >= 0).all()
+    _close(share[:, CAMPS.index("MUAFAKAT")], 0.0)
+    _close(share.sum(axis=1), np.ones(len(SEATS3)))
+
+
+def test_seat_shares_refuses_params_without_the_new_keys():
+    params = _params()
+    del params["statewide_error"]
+    with pytest.raises(KeyError):
+        _all_standing_share(params)
+
+
+def test_scenario_config_requires_bn_defection_and_statewide_error():
+    import copy
+
+    cfg = simulate.scenario_config()
+    for key in ("bn_defection", "statewide_error"):
+        bad = copy.deepcopy(cfg)
+        del bad["scenarios"]["base"][key]
+        with pytest.raises(ValueError, match=key):
+            simulate.scenario_config(bad)
+
+
+def test_bn_defection_split_must_sum_to_one_and_name_known_camps():
+    import copy
+
+    cfg = simulate.scenario_config()
+    bad = copy.deepcopy(cfg)
+    bad["bn_defection_split"] = {"PH": 0.5, "BERSATU": 0.3, "abstain": 0.3}
+    with pytest.raises(ValueError, match="sum to 1"):
+        simulate.scenario_config(bad)
+    bad = copy.deepcopy(cfg)
+    bad["bn_defection_split"] = {"PH": 0.7, "NOBODY": 0.3}
+    with pytest.raises(ValueError, match="unknown"):
+        simulate.scenario_config(bad)
+    bad = copy.deepcopy(cfg)
+    bad["bn_defection_split"] = {"MUAFAKAT": 0.5, "PH": 0.5}
+    with pytest.raises(ValueError, match="MUAFAKAT"):
+        simulate.scenario_config(bad)
+
+
+def test_statewide_error_is_drawn_from_a_normal_with_the_configured_scale():
+    cfg = simulate.scenario_config()
+    spec = cfg["scenarios"]["base"]["statewide_error"]
+    params = simulate.draw_scenario_params(cfg["scenarios"]["base"], 40000, np.random.default_rng(5))
+    assert abs(params["statewide_error"].mean()) < 0.003
+    assert abs(params["statewide_error"].std() - float(spec["sigma"])) < 0.003
+    assert ((params["bn_defection"] >= 0) & (params["bn_defection"] <= 1)).all()
+
+
+def test_report_params_from_carries_the_new_parameters():
+    from melaka import report
+
+    cfg = simulate.scenario_config()
+    q = report.parameter_quantiles(cfg["scenarios"]["base"], draws=500)
+    assert {"bn_defection", "statewide_error"} <= set(q.index)
+    params = report.params_from({name: q.at[name, "p50"] for name in q.index}, draws=2)
+    assert params["bn_defection"].shape == (2,) and params["statewide_error"].shape == (2,)

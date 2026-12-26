@@ -9,7 +9,7 @@ The full method and task list are in [docs/PLAN.md](docs/PLAN.md). Judgement cal
 - [x] Day 1: data foundation (T1 to T4)
 - [x] Day 2: demographics, baselines, backtest (T5 to T7)
 - [x] Day 3: Bayesian model and quality gate (T8 to T10). The Bayesian rung was selected by the pre-registered gate; note that the deciding margin is inside the simulation noise and the rung-3 score does not depend on the estimated group support under the registered swing (see the two errata in `docs/decisions.md`).
-- [x] Day 4: simulator and report (T11, T12). Headline: MUAFAKAT 23.1 expected seats, PH 4.6, P(MUAFAKAT >= 15) = 99.5%, conditional on the model.
+- [x] Day 4: simulator and report (T11, T12). Headline (revised 11 Nov, see below): MUAFAKAT 22.1 expected seats, PH 5.5, P(MUAFAKAT >= 15) = 92.9%, conditional on the model. The first run gave 99.5%; a shared statewide error and a BN-defection parameter were added after that run was judged too confident (`docs/decisions.md`).
 - [ ] Freeze (T13): `scripts/04_simulate.py --draws 10000 --seed 2026 --report --out outputs/forecast_frozen`, sha256, commit, tag `v-forecast-2026-11-13`.
 
 ## Setup
@@ -41,7 +41,7 @@ Five camps for 2026, each given the same neutral treatment in all outputs: `MUAF
 - **Ecological inference overstates how sharply groups split.** The Chinese estimates come out near-total for PH, which is the known over-sharpening of this method; the Indian estimates are weakly identified at about 5.7% of voters and carry very wide intervals.
 - **The electorate changed.** 2021 was a low-turnout election at 65.85% before Undi18 and automatic registration, and the electorate has grown about 39%. One set of group shares is used for every year.
 - **No Melaka-specific opinion poll.** The scenario parameters carry the forecast, and the tornado chart in `outputs/forecast/tornado.png` shows how much each assumption matters. In this run the scenario choice dominated and no single parameter moved the majority probability.
-- **The intervals do not include model error.** They combine posterior uncertainty, scenario uncertainty and seat noise. They do not include the possibility that the model is wrong: in the 2018 to 2021 backtest the expected seat counts were 12.5 seats away in total (about 6 seats misplaced; 21 of 28 called correctly), which is far wider than the reported intervals. Treat the probabilities as conditional on the model.
+- **Model error is only partly included.** The draws combine posterior uncertainty, scenario uncertainty, seat noise, a shared statewide error (sd 7.5 points, the size of the backtest's statewide miss) and a BN-defection parameter; the last two were added after the first run and are not pre-registered. They do not include every way the model can be wrong: in the 2018 to 2021 backtest the expected seat counts were 12.5 seats away in total (about 6 seats misplaced; 21 of 28 called correctly), which is far wider than the reported intervals. Treat the probabilities as conditional on the model.
 - **Postal voters** (military and police) cluster in seats such as Sungai Udang.
 
 **Disclosure.** This project was produced in a parliamentary office. That affiliation should be disclosed in any write-up and the project is kept separate from office channels so that it is not read as an office or party position. Every camp gets the same neutral treatment and the same presentation in all outputs.
