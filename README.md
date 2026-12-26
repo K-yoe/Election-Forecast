@@ -6,7 +6,19 @@ The full method and task list are in [docs/PLAN.md](docs/PLAN.md). Judgement cal
 
 ## Result
 
-The official result was MUAFAKAT 24, PH 4. The forecast called all 28 seats, with 24-4 as its most likely seat split.
+BN won 21 seats, PN won 3 and PH won 4. The model groups BN and PN as MUAFAKAT, giving a **24-4 split**. Both forecast versions and the simple 2021 baseline correctly identified the winning bloc in all 28 seats.
+
+### LinkedIn carousel results
+
+The carousel uses **v2**, a revision committed after polling. Only [v1](https://github.com/K-yoe/Election-Forecast/commit/3cdb012) has a verifiable pre-election timestamp.
+
+- **Vote shares.** Across 79 contested bloc-seat pairs, mean absolute error was **4.27 percentage points** for v2 and **6.58** for the baseline. That is a **35.1% reduction** using unrounded values. The baseline combines BN and PN's 2021 votes and adjusts for which blocs stood in 2026.
+- **Seat totals.** BN and PN averaged **22.08 seats** across 10,000 simulations. They won exactly 24 in 3,987 runs. PH took the other four in 3,974 of those runs, making the full 24-4 split the most frequent outcome (39.74% of all runs).
+- **Closest forecast call.** Bukit Katil had the lowest probability assigned to a winning bloc (62.64%). PAS won by 26.18 percentage points.
+
+See the [seat probabilities](outputs/forecast/seat_table.csv), [simulated seat counts](outputs/forecast/seat_counts.parquet), [seat-level results](outputs/scoring/seat_by_seat.csv) and [model scores](outputs/scoring/scores.csv). The overall error is recorded in `share_mae_standing_pts`.
+
+### Comparison by version
 
 | | v1 | v2 | Naive: 2021 BN and PN votes added, PH as 2021 |
 |---|---|---|---|
@@ -14,14 +26,14 @@ The official result was MUAFAKAT 24, PH 4. The forecast called all 28 seats, wit
 | P(MUAFAKAT >= 15) | 99.5% | 92.9% | - |
 | Expected MUAFAKAT seats (actual 24) | 23.1 | 22.1 | 24 |
 | Brier score (lower is better) | 0.018 | 0.031 | 0 |
+| All contested bloc-seat pairs, MAE (points) | 3.80 | 4.27 | 6.58 |
 | MUAFAKAT vote-share error, points | 3.35 | 4.27 | 3.80 |
 | PH vote-share error, points | 2.92 | 3.61 | 4.49 |
 
-Vote-share errors are mean absolute errors over the 24 seats PH contested.
+The final two rows measure each bloc separately in the 24 seats PH contested. The overall row includes every bloc wherever it stood. The two v2 figures of 4.27 are equal after rounding.
 
 - **v1** is commit `3cdb012`, pushed on 11 November 2026, three days before polling day.
 - **v2** is a revision made later the same day, after v1 was judged too confident. It was not pre-registered and was committed only after the election, so its timing cannot be verified.
-- **Simple arithmetic also called every seat.** What the model adds is probabilities and, for v1, closer vote shares.
 - This is one election. It does not show that the probabilities are well calibrated; the vote-share intervals were too wide (92% to 96% coverage at a nominal 80%).
 
 The full comparison, the errors in the assumptions and the improvements for a next model are in [outputs/scoring/SCORING.md](outputs/scoring/SCORING.md).
