@@ -4,13 +4,36 @@ A probabilistic forecast of the 28 Melaka state assembly (DUN) seats for polling
 
 The full method and task list are in [docs/PLAN.md](docs/PLAN.md). Judgement calls, errata and review outcomes are logged in [docs/decisions.md](docs/decisions.md); a resumption summary is in [docs/PROJECT_MEMORY.md](docs/PROJECT_MEMORY.md). The forecast itself is [outputs/forecast/REPORT.md](outputs/forecast/REPORT.md) with [METHODS.md](outputs/forecast/METHODS.md).
 
+## Result
+
+The official result was MUAFAKAT 24, PH 4. The forecast called all 28 seats, with 24-4 as its most likely seat split.
+
+| | v1 | v2 | Naive: 2021 BN and PN votes added, PH as 2021 |
+|---|---|---|---|
+| Seats called (of 28) | 28 | 28 | 28 |
+| P(MUAFAKAT >= 15) | 99.5% | 92.9% | - |
+| Expected MUAFAKAT seats (actual 24) | 23.1 | 22.1 | 24 |
+| Brier score (lower is better) | 0.018 | 0.031 | 0 |
+| MUAFAKAT vote-share error, points | 3.35 | 4.27 | 3.80 |
+| PH vote-share error, points | 2.92 | 3.61 | 4.49 |
+
+Vote-share errors are mean absolute errors over the 24 seats PH contested.
+
+- **v1** is commit `3cdb012`, pushed on 11 November 2026, three days before polling day.
+- **v2** is a revision made later the same day, after v1 was judged too confident. It was not pre-registered and was committed only after the election, so its timing cannot be verified.
+- **Simple arithmetic also called every seat.** What the model adds is probabilities and, for v1, closer vote shares.
+- This is one election. It does not show that the probabilities are well calibrated; the vote-share intervals were too wide (92% to 96% coverage at a nominal 80%).
+
+The full comparison, the errors in the assumptions and the improvements for a next model are in [outputs/scoring/SCORING.md](outputs/scoring/SCORING.md).
+
 ## Status
 
 - [x] Day 1: data foundation (T1 to T4)
 - [x] Day 2: demographics, baselines, backtest (T5 to T7)
 - [x] Day 3: Bayesian model and quality gate (T8 to T10). The Bayesian rung was selected by the pre-registered gate; note that the deciding margin is inside the simulation noise and the rung-3 score does not depend on the estimated group support under the registered swing (see the two errata in `docs/decisions.md`).
-- [x] Day 4: simulator and report (T11, T12). Headline (revised 11 Nov, see below): MUAFAKAT 22.1 expected seats, PH 5.5, P(MUAFAKAT >= 15) = 92.9%, conditional on the model. The first run gave 99.5%; a shared statewide error and a BN-defection parameter were added after that run was judged too confident (`docs/decisions.md`).
-- [ ] Freeze (T13): `scripts/04_simulate.py --draws 10000 --seed 2026 --report --out outputs/forecast_frozen`, sha256, commit, tag `v-forecast-2026-11-13`.
+- [x] Day 4: simulator and report (T11, T12). Headline of the revised run (v2): MUAFAKAT 22.1 expected seats, PH 5.5, P(MUAFAKAT >= 15) = 92.9%, conditional on the model. The first run gave 99.5%; a shared statewide error and a BN-defection parameter were added after that run was judged too confident (`docs/decisions.md`).
+- [ ] Freeze (T13): not done before the 13 November deadline. There is no tag or frozen output; the pushed v1 commit is the pre-election record.
+- [x] Scoring against the official result (15 November), with `scripts/06_score_results.py`.
 
 ## Setup
 
@@ -46,4 +69,4 @@ Five camps for 2026, each given the same neutral treatment in all outputs: `MUAF
 
 **Disclosure.** This project was produced in a parliamentary office. That affiliation should be disclosed in any write-up and the project is kept separate from office channels so that it is not read as an office or party position. Every camp gets the same neutral treatment and the same presentation in all outputs.
 
-**Publication timing.** It was not established whether Malaysian law or SPR rules restrict publishing election forecasts during the campaign or on polling day. Until that is checked, the forecast stays private in the tagged commit and is published, with its hash, only after polls close on 14 November 2026.
+**Publication timing.** The plan was to keep the forecast private until after polling day, because it was not established whether Malaysian law or SPR rules restrict publishing election forecasts during the campaign or on polling day.
