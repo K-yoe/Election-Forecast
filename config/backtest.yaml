@@ -1,0 +1,105 @@
+# Backtest assumptions (T6, T7). See docs/PLAN.md T6-T7.
+# PRE-REGISTERED: written and committed on 2026-11-10, before any backtest code
+# was run or any seat-level backtest output was seen. Do not tune these to results.
+
+backtests:
+  SE-14_to_SE-15:
+    base: SE-14     # 2018, the election the prediction starts from
+    target: SE-15   # 2021, the election being predicted
+    # Advance guess of the statewide swing by bloc, as a share of valid votes
+    # (target minus base). Must sum to zero.
+    statewide_swing: {BN: 0.0, PH: -0.0777, PN: 0.0777, OTHER: 0.0}
+    # Share of that swing coming from each voter group (used by the ethnic rung).
+    swing_from_groups: {MALAY: 1.0, CHINESE: 0.0, INDIAN: 0.0}
+    reason: >-
+      Mechanical guess from 2018 data only, so hindsight cannot enter. Bersatu left
+      PH in 2020 and stood under PN in 2021. Its candidates won 32,107 votes in 2018,
+      7.77% of all valid votes (15.2% of PH's vote), so that share moves from PH to
+      PN and nothing else is assumed to change. Bersatu is a Malay-based party, so
+      the ethnic rung takes the whole swing from Malay voters. The true 2021 result
+      is never an input (PLAN T6 leakage rule).
+
+seat_noise:
+  sigma: 0.05   # standard deviation of the noise added to each predicted share
+  draws: 2000   # PLAN T6
+  seed: 2026
+  reason: >-
+    PLAN T6 turns point predictions into win probabilities by adding N(0, sigma)
+    noise per seat and bloc, but gives no sigma for the baselines. 0.05 (5 points)
+    is a conventional middle value for how far single seats stray from a statewide
+    swing. T9 estimates its own seat residual SD from the model (floor 0.03).
+
+# Seats scored separately as swing seats (PLAN T7). Codes, never names.
+swing_seats:
+  - N.06  # Rembia
+  - N.07  # Gadek
+  - N.08  # Machap Jaya
+  - N.09  # Durian Tunggal
+  - N.13  # Paya Rumput
+  - N.14  # Kelebang
+  - N.15  # Pengkalan Batu
+  - N.21  # Duyong
+  - N.23  # Telok Mas
+  - N.24  # Bemban
+
+# T10 gate: how rungs 3 and 4 are compared on the 2018 -> 2021 backtest.
+# PRE-REGISTERED on 2026-11-11, after the Day 2 review and before any Bayesian
+# (T8/T9) code was written or any model was fitted. Do not tune these to results.
+gate:
+  backtest: SE-14_to_SE-15
+  # Both rungs are scored through the same machinery as the forecast simulator
+  # (PLAN T11 steps 4-6, without the 2026-only parts: no lambda remap, no BERSAMA,
+  # turnout multipliers 1):
+  #   new_g    = softmax(log(S_g + 1e-6) + delta_g) over the blocs, PH as reference (delta_PH = 0)
+  #   change_i = W_i @ new - W_i @ S
+  #   share_i  = base_i + change_i + noise, blocs that did not stand set to 0, rescaled
+  # S is the NNLS point estimate for rung 3 and each posterior draw for rung 4.
+  mechanism: simulator
+  # The registered statewide swing (statewide_swing above) becomes delta for the
+  # groups in swing_from_groups (here MALAY only): solve delta_g for every
+  # non-reference bloc whose support in that group is above zero, so that the
+  # simulator's statewide group-driven change (weighted by base valid votes)
+  # equals the registered swing for those blocs. PH, the reference, absorbs the
+  # rest. Solved once at S's point estimate (rung 3) or posterior mean (rung 4).
+  delta_from_swing: match_statewide_swing
+  # The gate compares rungs at a common sigma; each is also reported at its own.
+  common_sigma: 0.05
+  own_sigma: {rung3: 0.05, rung4: fitted_sigma_seat}
+  draws: 2000
+  seed: 2026
+  # PLAN T10 condition 3, applied to the common-sigma scores.
+  pass_if: rung4 Brier <= rung3 Brier, or within 0.01 of it with better calibration
+  # PRE-REGISTERED on 2026-11-11, before any Bayesian code was fitted: the
+  # "better calibration" tie-break in PLAN T10 condition 3.
+  calibration:
+    measure: brier_reliability
+    # The reliability term of the Murphy decomposition of the multiclass Brier
+    # score, summed over blocs: REL = (1/N) * sum_b n_b * (p_bar_b - o_bar_b)^2,
+    # where a cell is one seat x one standing bloc and b bins that cell's
+    # predicted win probability. Lower is better.
+    cells: standing_blocs_only
+    bins: 10            # equal width on [0, 1]
+    lower_is_better: true
+    also_report: [brier_resolution, brier_uncertainty, expected_calibration_error]
+    tie_break: >-
+      Rung 4 passes condition 3 if Brier_4 <= Brier_3, or if Brier_4 <= Brier_3 +
+      0.01 and REL_4 < REL_3.
+    reason: >-
+      Brier = REL - RES + UNC, so two rungs within 0.01 of each other differ only
+      in how the error splits between miscalibration and resolution. Preferring the
+      lower REL says: accept a rung whose extra Brier comes from being less sharp,
+      never one whose extra Brier comes from being wrong about its own confidence.
+      Cells are restricted to blocs that stood in the seat; an absent bloc is
+      structurally 0 and always loses, so it contributes 0 to REL and 0 to RES and
+      would only dilute N. Ten equal-width bins over about 101 standing cells puts
+      roughly 10 cells in a bin, which is coarse; that is accepted because this is
+      a tie-break inside a 0.01 Brier margin, not a standalone calibration test.
+  reason: >-
+    Day 2 review finding. (a) The T7 rung-3 score (0.430) comes from
+    base + W @ delta, which never uses the estimated group support S, so it does
+    not score the model that would be frozen if the gate fails; that fallback runs
+    through the T11 simulator, where S matters. (b) Brier moves about 0.02 per
+    point of sigma on rung 3 (0.477 at 0.03, 0.430 at 0.05), more than the 0.01
+    tie margin, so comparing rung 4 at its fitted sigma against rung 3 at 0.05
+    would let sigma decide the gate. Scoring both through one mechanism at one
+    sigma compares the group-support estimates themselves.

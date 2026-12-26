@@ -1,0 +1,44 @@
+# How MECo candidates are grouped into camps (2026) and blocs (past elections).
+# Every rule carries a reason. See docs/PLAN.md Section 3.
+
+camps:
+  # Order used for every camp array and table column.
+  order: [MUAFAKAT, PH, BERSATU, BERSAMA, OTHER]
+  # Applied to SE-16 rows. Rules are checked top to bottom; the first match wins.
+  # A rule matches when every field it lists matches.
+  rules:
+    - camp: MUAFAKAT
+      coalition: [BN, PN]
+      reason: BN and PN contest Melaka 2026 as one pact (Muafakat Melaka), so their candidates form one camp.
+    - camp: PH
+      coalition: [PH]
+      reason: PH contests as a coalition (PKR, DAP, AMANAH).
+    - camp: BERSATU
+      party: [BERSATU]
+      reason: Bersatu stands outside the pact in Melaka 2026; MECo codes its candidates coalition ALONE.
+    - camp: BERSAMA
+      party: [BERSAMA]
+      reason: New party with no 2021 history; modelled as its own layer (PLAN T11 step 8).
+  default: OTHER
+  default_reason: PUTRA and independents (BEBAS) are too few (4 candidates) to model separately.
+
+blocs:
+  # Order used for every bloc array and table column (past elections).
+  order: [BN, PH, PN, OTHER]
+  # MECo coalition, as coded at nomination, -> bloc. Anything not listed -> default.
+  by_election:
+    SE-15:
+      coalition: {BN: BN, PH: PH, PN: PN}
+      reason: 2021 was a three-coalition contest; independents, PUTRA and IMAN (coalition ALONE) go to OTHER.
+    SE-14:
+      coalition: {BN: BN, PH: PH, GS: PN}
+      reason: >-
+        2018 backtest base. Bersatu stood inside PH (MECo codes it coalition PH), so it stays in PH.
+        PAS stood as Gagasan Sejahtera (GS), the precursor of the PN bloc, so GS maps to PN.
+        Independents (coalition ALONE) go to OTHER.
+  default: OTHER
+  # Zero-free shares for the Dirichlet likelihood: (votes + c) / (votes_valid + c * n_blocs), renormalised.
+  zero_adjust_pseudo_count: 0.5
+  zero_adjust_reason: >-
+    Half a vote per bloc (the PLAN T4 rule, (votes + 0.5) / (votes_valid + 2) with 4 blocs) removes zeros
+    without visibly moving any real share; seats have thousands of valid votes.

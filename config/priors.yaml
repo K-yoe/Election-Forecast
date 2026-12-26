@@ -1,0 +1,85 @@
+# Bayesian group-support model, rung 4 (T8). See docs/PLAN.md T8.
+#
+# PRE-REGISTERED: the absent-bloc likelihood rule and the diagnostics thresholds
+# were written and committed on 2026-11-11, before any model was fitted and before
+# any posterior was seen. Do not tune them to results.
+
+# Dirichlet prior on each group's support S[g, :] over the blocs, in
+# remap.BLOCS order [BN, PH, PN, OTHER]. Rows of `alpha` follow
+# demographics.yaml groups.order [MALAY, CHINESE, INDIAN].
+alpha:
+  MALAY:   [3.0, 2.0, 3.0, 0.5]   # prior mean 35 / 24 / 35 / 6 %
+  CHINESE: [1.5, 6.0, 1.0, 0.5]   # prior mean 17 / 67 / 11 / 6 %
+  INDIAN:  [2.0, 3.0, 1.0, 0.5]   # prior mean 31 / 46 / 15 / 8 %
+reason: >-
+  PLAN T8's starting values, kept unchanged. They are weak assumptions, not
+  sourced estimates. Malay support was split three ways in 2021, so the Malay row
+  is near-symmetric; Chinese and Indian rows lean PH because that lean has held
+  across elections, but stay wide. Indian support is weakly identified at about
+  5.7% of voters, so a wide row is correct rather than a defect. The prior
+  predictive check (T8, run before fitting) must show the implied statewide bloc
+  shares covering the real 2021 result (BN 38.4, PH 35.8, PN 24.3) without being
+  absurdly wide.
+
+# Concentration of the Dirichlet likelihood, Y_i ~ Dirichlet(kappa * mu_i).
+kappa_prior:
+  dist: gamma
+  alpha: 2.0
+  beta: 0.02      # mean 100, i.e. a seat is worth about 100 "effective votes"
+reason: PLAN T8. Wide enough to let the 28 seats set the concentration.
+
+likelihood:
+  # How a bloc that did not stand in a seat enters the Dirichlet likelihood.
+  absent_bloc: standing_only
+  reason: >-
+    Fit the Dirichlet only over the blocs that stood in each seat, renormalising
+    both Y and mu over that seat's standing blocs. The nomination list decides who
+    stood (remap.bloc_presence), never the votes. The alternative, the T8 skeleton's
+    full 4-bloc zero-adjusted Y, encodes "did not stand" as about 2e-5 of the vote,
+    which is false evidence that each group gives that bloc almost no support: the
+    Day 2 review measured kappa falling from about 56.6 to about 11.3 on 2018 and
+    the posterior on S being pulled toward the absent blocs. This departs from the
+    T8 skeleton; the Day 2 review note (docs/decisions.md, 2026-11-10, Review at
+    T8/T9) proposed exactly this fix. Presence patterns: 2021 has 2 (OTHER absent
+    in 11 seats), 2018 has 4 (PN absent in 4 seats, OTHER present in only 5).
+  # A seat whose observed standing-bloc shares are all zero is a data error.
+  require_positive_observations: true
+
+diagnostics:
+  # PLAN T9 quality gate, plus the Day 2 note on Pareto k.
+  r_hat_max: 1.01
+  ess_bulk_min: 400
+  divergence_frac_max: 0.01
+  # ArviZ 0.23 flags Pareto k above a sample-size-dependent threshold, not the
+  # plan's fixed 0.67. Report against the threshold ArviZ prints (data.good_k)
+  # and additionally list every seat above this hard value.
+  pareto_k_list_above: 0.7
+  # Seat residual SD = sd(Y - E[mu]) for the simulator (T11), floored here
+  # because a fitted SD below this would make the simulated seats overconfident.
+  sigma_floor: 0.03
+  reason: >-
+    PLAN T9 for R-hat, ESS, divergences and the sigma floor. The Pareto k row
+    follows the Day 1 smoke test (docs/decisions.md, 2026-11-10, Setup), which
+    found ArviZ 0.23 printing 0.62 in a Melaka-shaped test rather than 0.67.
+
+sampling:
+  draws: 1000
+  tune: 1000
+  chains: 4
+  target_accept: 0.9
+  seed: 2026
+  cores: 1              # chains run one after another inside one process
+  reason: >-
+    PLAN T8 asks for 2000 draws and 2000 tune at target_accept 0.95, seed 2026.
+    Changed to 1000/1000 at 0.9 on 2026-11-11, before any posterior was seen and
+    before any model was fitted to completion, for a hardware reason only: this
+    machine has no C++ compiler, so PyTensor evaluates the model in pure Python at
+    about 8 ms per gradient evaluation and NUTS averages about 45 leapfrog steps
+    per draw. Measured cost was 0.45 s per iteration, so 4 chains x (2000 tune +
+    2000 draws) would have taken about 2 hours per fit, and T9 needs two fits.
+    4 x 1000 draws still leaves roughly 4000 posterior draws, well above the 400
+    effective-sample threshold this configuration is required to clear, and the
+    gate and diagnostics are unchanged. No result influenced this change.
+    cores: 1 because the Windows sandbox blocks the pipes joblib uses to spawn
+    workers; four chains run sequentially in one process and give identical
+    output.

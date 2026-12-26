@@ -1,0 +1,449 @@
+model,dun_code,bloc,pred_share,p_win,actual_share,won
+0 previous winner holds,N.01,BN,0.523442,0.982000,0.510046,True
+0 previous winner holds,N.01,PH,0.374198,0.018000,0.246556,False
+0 previous winner holds,N.01,PN,0.102360,0.000000,0.236079,False
+0 previous winner holds,N.01,OTHER,0.000000,0.000000,0.007319,False
+0 previous winner holds,N.02,BN,0.581451,1.000000,0.491371,True
+0 previous winner holds,N.02,PH,0.239154,0.000000,0.067513,False
+0 previous winner holds,N.02,PN,0.179395,0.000000,0.441116,False
+0 previous winner holds,N.02,OTHER,0.000000,0.000000,0.000000,False
+0 previous winner holds,N.03,BN,0.516016,0.992000,0.519421,True
+0 previous winner holds,N.03,PH,0.353774,0.008000,0.107998,False
+0 previous winner holds,N.03,PN,0.130211,0.000000,0.372581,False
+0 previous winner holds,N.03,OTHER,0.000000,0.000000,0.000000,False
+0 previous winner holds,N.04,BN,0.468721,0.840000,0.638758,True
+0 previous winner holds,N.04,PH,0.395542,0.160000,0.164460,False
+0 previous winner holds,N.04,PN,0.135738,0.000000,0.196782,False
+0 previous winner holds,N.04,OTHER,0.000000,0.000000,0.000000,False
+0 previous winner holds,N.05,BN,0.473609,0.941500,0.572305,True
+0 previous winner holds,N.05,PH,0.368331,0.058500,0.184871,False
+0 previous winner holds,N.05,PN,0.158059,0.000000,0.242824,False
+0 previous winner holds,N.05,OTHER,0.000000,0.000000,0.000000,False
+0 previous winner holds,N.06,BN,0.383467,0.024000,0.416076,True
+0 previous winner holds,N.06,PH,0.523740,0.976000,0.331363,False
+0 previous winner holds,N.06,PN,0.092793,0.000000,0.239657,False
+0 previous winner holds,N.06,OTHER,0.000000,0.000000,0.012904,False
+0 previous winner holds,N.07,BN,0.394991,0.333000,0.393643,True
+0 previous winner holds,N.07,PH,0.424676,0.666500,0.320828,False
+0 previous winner holds,N.07,PN,0.180333,0.000500,0.265859,False
+0 previous winner holds,N.07,OTHER,0.000000,0.000000,0.019669,False
+0 previous winner holds,N.08,BN,0.399848,0.034500,0.466733,True
+0 previous winner holds,N.08,PH,0.526615,0.965500,0.349425,False
+0 previous winner holds,N.08,PN,0.073536,0.000000,0.150325,False
+0 previous winner holds,N.08,OTHER,0.000000,0.000000,0.033517,False
+0 previous winner holds,N.09,BN,0.402569,0.158500,0.405513,True
+0 previous winner holds,N.09,PH,0.471594,0.841500,0.343629,False
+0 previous winner holds,N.09,PN,0.125837,0.000000,0.244437,False
+0 previous winner holds,N.09,OTHER,0.000000,0.000000,0.006421,False
+0 previous winner holds,N.10,BN,0.457993,0.627500,0.567717,True
+0 previous winner holds,N.10,PH,0.436797,0.372500,0.267456,False
+0 previous winner holds,N.10,PN,0.105210,0.000000,0.136838,False
+0 previous winner holds,N.10,OTHER,0.000000,0.000000,0.027990,False
+0 previous winner holds,N.11,BN,0.562203,0.966500,0.402405,False
+0 previous winner holds,N.11,PH,0.437797,0.033500,0.130835,False
+0 previous winner holds,N.11,PN,0.000000,0.000000,0.436479,True
+0 previous winner holds,N.11,OTHER,0.000000,0.000000,0.030282,False
+0 previous winner holds,N.12,BN,0.454209,0.801000,0.400323,True
+0 previous winner holds,N.12,PH,0.393470,0.199000,0.282956,False
+0 previous winner holds,N.12,PN,0.152321,0.000000,0.316721,False
+0 previous winner holds,N.12,OTHER,0.000000,0.000000,0.000000,False
+0 previous winner holds,N.13,BN,0.364842,0.004500,0.396839,True
+0 previous winner holds,N.13,PH,0.562962,0.995500,0.360293,False
+0 previous winner holds,N.13,PN,0.072196,0.000000,0.230783,False
+0 previous winner holds,N.13,OTHER,0.000000,0.000000,0.012085,False
+0 previous winner holds,N.14,BN,0.408785,0.266000,0.384874,True
+0 previous winner holds,N.14,PH,0.455808,0.734000,0.317820,False
+0 previous winner holds,N.14,PN,0.135407,0.000000,0.297306,False
+0 previous winner holds,N.14,OTHER,0.000000,0.000000,0.000000,False
+0 previous winner holds,N.15,BN,0.360944,0.014000,0.357703,True
+0 previous winner holds,N.15,PH,0.514670,0.986000,0.348019,False
+0 previous winner holds,N.15,PN,0.124386,0.000000,0.198182,False
+0 previous winner holds,N.15,OTHER,0.000000,0.000000,0.096097,False
+0 previous winner holds,N.16,BN,0.229510,0.000000,0.243137,False
+0 previous winner holds,N.16,PH,0.653083,1.000000,0.599696,True
+0 previous winner holds,N.16,PN,0.117408,0.000000,0.157167,False
+0 previous winner holds,N.16,OTHER,0.000000,0.000000,0.000000,False
+0 previous winner holds,N.17,BN,0.374686,0.014000,0.350980,False
+0 previous winner holds,N.17,PH,0.521412,0.986000,0.415522,True
+0 previous winner holds,N.17,PN,0.103902,0.000000,0.226843,False
+0 previous winner holds,N.17,OTHER,0.000000,0.000000,0.006656,False
+0 previous winner holds,N.18,BN,0.455564,0.952500,0.510700,True
+0 previous winner holds,N.18,PH,0.337266,0.047500,0.196782,False
+0 previous winner holds,N.18,PN,0.201992,0.000000,0.285278,False
+0 previous winner holds,N.18,OTHER,0.005178,0.000000,0.007241,False
+0 previous winner holds,N.19,BN,0.265442,0.000000,0.202096,False
+0 previous winner holds,N.19,PH,0.734558,1.000000,0.658595,True
+0 previous winner holds,N.19,PN,0.000000,0.000000,0.139309,False
+0 previous winner holds,N.19,OTHER,0.000000,0.000000,0.000000,False
+0 previous winner holds,N.20,BN,0.165695,0.000000,0.120512,False
+0 previous winner holds,N.20,PH,0.834305,1.000000,0.808281,True
+0 previous winner holds,N.20,PN,0.000000,0.000000,0.071206,False
+0 previous winner holds,N.20,OTHER,0.000000,0.000000,0.000000,False
+0 previous winner holds,N.21,BN,0.308467,0.003000,0.383589,True
+0 previous winner holds,N.21,PH,0.496588,0.997000,0.367210,False
+0 previous winner holds,N.21,PN,0.190916,0.000000,0.235362,False
+0 previous winner holds,N.21,OTHER,0.004029,0.000000,0.013840,False
+0 previous winner holds,N.22,BN,0.161204,0.000000,0.117264,False
+0 previous winner holds,N.22,PH,0.830454,1.000000,0.811914,True
+0 previous winner holds,N.22,PN,0.000000,0.000000,0.056622,False
+0 previous winner holds,N.22,OTHER,0.008341,0.000000,0.014200,False
+0 previous winner holds,N.23,BN,0.371061,0.144500,0.430074,True
+0 previous winner holds,N.23,PH,0.445667,0.855500,0.276507,False
+0 previous winner holds,N.23,PN,0.183272,0.000000,0.282547,False
+0 previous winner holds,N.23,OTHER,0.000000,0.000000,0.010873,False
+0 previous winner holds,N.24,BN,0.366768,0.116500,0.319089,False
+0 previous winner holds,N.24,PH,0.454032,0.883500,0.254335,False
+0 previous winner holds,N.24,PN,0.179199,0.000000,0.346043,True
+0 previous winner holds,N.24,OTHER,0.000000,0.000000,0.080533,False
+0 previous winner holds,N.25,BN,0.467956,0.749000,0.453086,True
+0 previous winner holds,N.25,PH,0.420639,0.251000,0.242761,False
+0 previous winner holds,N.25,PN,0.111405,0.000000,0.304153,False
+0 previous winner holds,N.25,OTHER,0.000000,0.000000,0.000000,False
+0 previous winner holds,N.26,BN,0.474570,0.996500,0.433153,True
+0 previous winner holds,N.26,PH,0.271649,0.002500,0.131975,False
+0 previous winner holds,N.26,PN,0.253781,0.001000,0.426361,False
+0 previous winner holds,N.26,OTHER,0.000000,0.000000,0.008512,False
+0 previous winner holds,N.27,BN,0.453766,0.567500,0.584336,True
+0 previous winner holds,N.27,PH,0.442615,0.432500,0.247407,False
+0 previous winner holds,N.27,PN,0.103620,0.000000,0.168257,False
+0 previous winner holds,N.27,OTHER,0.000000,0.000000,0.000000,False
+0 previous winner holds,N.28,BN,0.513317,0.989000,0.480835,True
+0 previous winner holds,N.28,PH,0.344935,0.011000,0.171537,False
+0 previous winner holds,N.28,PN,0.141747,0.000000,0.337002,False
+0 previous winner holds,N.28,OTHER,0.000000,0.000000,0.010626,False
+1 uniform swing,N.01,BN,0.523442,1.000000,0.510046,True
+1 uniform swing,N.01,PH,0.296498,0.000000,0.246556,False
+1 uniform swing,N.01,PN,0.180060,0.000000,0.236079,False
+1 uniform swing,N.01,OTHER,0.000000,0.000000,0.007319,False
+1 uniform swing,N.02,BN,0.581451,1.000000,0.491371,True
+1 uniform swing,N.02,PH,0.161454,0.000000,0.067513,False
+1 uniform swing,N.02,PN,0.257095,0.000000,0.441116,False
+1 uniform swing,N.02,OTHER,0.000000,0.000000,0.000000,False
+1 uniform swing,N.03,BN,0.516016,1.000000,0.519421,True
+1 uniform swing,N.03,PH,0.276074,0.000000,0.107998,False
+1 uniform swing,N.03,PN,0.207911,0.000000,0.372581,False
+1 uniform swing,N.03,OTHER,0.000000,0.000000,0.000000,False
+1 uniform swing,N.04,BN,0.468721,0.987000,0.638758,True
+1 uniform swing,N.04,PH,0.317842,0.013000,0.164460,False
+1 uniform swing,N.04,PN,0.213438,0.000000,0.196782,False
+1 uniform swing,N.04,OTHER,0.000000,0.000000,0.000000,False
+1 uniform swing,N.05,BN,0.473609,0.997000,0.572305,True
+1 uniform swing,N.05,PH,0.290631,0.002500,0.184871,False
+1 uniform swing,N.05,PN,0.235759,0.000500,0.242824,False
+1 uniform swing,N.05,OTHER,0.000000,0.000000,0.000000,False
+1 uniform swing,N.06,BN,0.383467,0.197500,0.416076,True
+1 uniform swing,N.06,PH,0.446040,0.802500,0.331363,False
+1 uniform swing,N.06,PN,0.170493,0.000000,0.239657,False
+1 uniform swing,N.06,OTHER,0.000000,0.000000,0.012904,False
+1 uniform swing,N.07,BN,0.394991,0.743500,0.393643,True
+1 uniform swing,N.07,PH,0.346976,0.241500,0.320828,False
+1 uniform swing,N.07,PN,0.258033,0.015000,0.265859,False
+1 uniform swing,N.07,OTHER,0.000000,0.000000,0.019669,False
+1 uniform swing,N.08,BN,0.399848,0.256000,0.466733,True
+1 uniform swing,N.08,PH,0.448915,0.744000,0.349425,False
+1 uniform swing,N.08,PN,0.151236,0.000000,0.150325,False
+1 uniform swing,N.08,OTHER,0.000000,0.000000,0.033517,False
+1 uniform swing,N.09,BN,0.402569,0.548500,0.405513,True
+1 uniform swing,N.09,PH,0.393894,0.450500,0.343629,False
+1 uniform swing,N.09,PN,0.203537,0.001000,0.244437,False
+1 uniform swing,N.09,OTHER,0.000000,0.000000,0.006421,False
+1 uniform swing,N.10,BN,0.457993,0.913500,0.567717,True
+1 uniform swing,N.10,PH,0.359097,0.086500,0.267456,False
+1 uniform swing,N.10,PN,0.182910,0.000000,0.136838,False
+1 uniform swing,N.10,OTHER,0.000000,0.000000,0.027990,False
+1 uniform swing,N.11,BN,0.562203,0.998000,0.402405,False
+1 uniform swing,N.11,PH,0.360097,0.002000,0.130835,False
+1 uniform swing,N.11,PN,0.077700,0.000000,0.436479,True
+1 uniform swing,N.11,OTHER,0.000000,0.000000,0.030282,False
+1 uniform swing,N.12,BN,0.454209,0.969500,0.400323,True
+1 uniform swing,N.12,PH,0.315770,0.029500,0.282956,False
+1 uniform swing,N.12,PN,0.230021,0.001000,0.316721,False
+1 uniform swing,N.12,OTHER,0.000000,0.000000,0.000000,False
+1 uniform swing,N.13,BN,0.364842,0.044000,0.396839,True
+1 uniform swing,N.13,PH,0.485262,0.956000,0.360293,False
+1 uniform swing,N.13,PN,0.149896,0.000000,0.230783,False
+1 uniform swing,N.13,OTHER,0.000000,0.000000,0.012085,False
+1 uniform swing,N.14,BN,0.408785,0.685000,0.384874,True
+1 uniform swing,N.14,PH,0.378108,0.314000,0.317820,False
+1 uniform swing,N.14,PN,0.213107,0.001000,0.297306,False
+1 uniform swing,N.14,OTHER,0.000000,0.000000,0.000000,False
+1 uniform swing,N.15,BN,0.360944,0.147000,0.357703,True
+1 uniform swing,N.15,PH,0.436970,0.853000,0.348019,False
+1 uniform swing,N.15,PN,0.202086,0.000000,0.198182,False
+1 uniform swing,N.15,OTHER,0.000000,0.000000,0.096097,False
+1 uniform swing,N.16,BN,0.229510,0.000000,0.243137,False
+1 uniform swing,N.16,PH,0.575383,1.000000,0.599696,True
+1 uniform swing,N.16,PN,0.195108,0.000000,0.157167,False
+1 uniform swing,N.16,OTHER,0.000000,0.000000,0.000000,False
+1 uniform swing,N.17,BN,0.374686,0.152000,0.350980,False
+1 uniform swing,N.17,PH,0.443712,0.848000,0.415522,True
+1 uniform swing,N.17,PN,0.181602,0.000000,0.226843,False
+1 uniform swing,N.17,OTHER,0.000000,0.000000,0.006656,False
+1 uniform swing,N.18,BN,0.455564,0.990500,0.510700,True
+1 uniform swing,N.18,PH,0.259566,0.003000,0.196782,False
+1 uniform swing,N.18,PN,0.279692,0.006500,0.285278,False
+1 uniform swing,N.18,OTHER,0.005178,0.000000,0.007241,False
+1 uniform swing,N.19,BN,0.265442,0.000000,0.202096,False
+1 uniform swing,N.19,PH,0.655987,1.000000,0.658595,True
+1 uniform swing,N.19,PN,0.078571,0.000000,0.139309,False
+1 uniform swing,N.19,OTHER,0.000000,0.000000,0.000000,False
+1 uniform swing,N.20,BN,0.165695,0.000000,0.120512,False
+1 uniform swing,N.20,PH,0.754944,1.000000,0.808281,True
+1 uniform swing,N.20,PN,0.079361,0.000000,0.071206,False
+1 uniform swing,N.20,OTHER,0.000000,0.000000,0.000000,False
+1 uniform swing,N.21,BN,0.308467,0.061000,0.383589,True
+1 uniform swing,N.21,PH,0.418888,0.928500,0.367210,False
+1 uniform swing,N.21,PN,0.268616,0.010500,0.235362,False
+1 uniform swing,N.21,OTHER,0.004029,0.000000,0.013840,False
+1 uniform swing,N.22,BN,0.161204,0.000000,0.117264,False
+1 uniform swing,N.22,PH,0.752754,1.000000,0.811914,True
+1 uniform swing,N.22,PN,0.077700,0.000000,0.056622,False
+1 uniform swing,N.22,OTHER,0.008341,0.000000,0.014200,False
+1 uniform swing,N.23,BN,0.371061,0.506000,0.430074,True
+1 uniform swing,N.23,PH,0.367967,0.478500,0.276507,False
+1 uniform swing,N.23,PN,0.260972,0.015500,0.282547,False
+1 uniform swing,N.23,OTHER,0.000000,0.000000,0.010873,False
+1 uniform swing,N.24,BN,0.366768,0.454500,0.319089,False
+1 uniform swing,N.24,PH,0.376332,0.534500,0.254335,False
+1 uniform swing,N.24,PN,0.256899,0.011000,0.346043,True
+1 uniform swing,N.24,OTHER,0.000000,0.000000,0.080533,False
+1 uniform swing,N.25,BN,0.467956,0.962000,0.453086,True
+1 uniform swing,N.25,PH,0.342939,0.038000,0.242761,False
+1 uniform swing,N.25,PN,0.189105,0.000000,0.304153,False
+1 uniform swing,N.25,OTHER,0.000000,0.000000,0.000000,False
+1 uniform swing,N.26,BN,0.474570,0.977500,0.433153,True
+1 uniform swing,N.26,PH,0.193949,0.000000,0.131975,False
+1 uniform swing,N.26,PN,0.331481,0.022500,0.426361,False
+1 uniform swing,N.26,OTHER,0.000000,0.000000,0.008512,False
+1 uniform swing,N.27,BN,0.453766,0.888500,0.584336,True
+1 uniform swing,N.27,PH,0.364915,0.111500,0.247407,False
+1 uniform swing,N.27,PN,0.181320,0.000000,0.168257,False
+1 uniform swing,N.27,OTHER,0.000000,0.000000,0.000000,False
+1 uniform swing,N.28,BN,0.513317,0.999500,0.480835,True
+1 uniform swing,N.28,PH,0.267235,0.000500,0.171537,False
+1 uniform swing,N.28,PN,0.219447,0.000000,0.337002,False
+1 uniform swing,N.28,OTHER,0.000000,0.000000,0.010626,False
+2 proportional swing,N.01,BN,0.514747,0.998500,0.510046,True
+2 proportional swing,N.01,PH,0.312037,0.001500,0.246556,False
+2 proportional swing,N.01,PN,0.173216,0.000000,0.236079,False
+2 proportional swing,N.01,OTHER,0.000000,0.000000,0.007319,False
+2 proportional swing,N.02,BN,0.532002,1.000000,0.491371,True
+2 proportional swing,N.02,PH,0.185548,0.000000,0.067513,False
+2 proportional swing,N.02,PN,0.282450,0.000000,0.441116,False
+2 proportional swing,N.02,OTHER,0.000000,0.000000,0.000000,False
+2 proportional swing,N.03,BN,0.496135,0.999500,0.519421,True
+2 proportional swing,N.03,PH,0.288431,0.000500,0.107998,False
+2 proportional swing,N.03,PN,0.215434,0.000000,0.372581,False
+2 proportional swing,N.03,OTHER,0.000000,0.000000,0.000000,False
+2 proportional swing,N.04,BN,0.451690,0.972000,0.638758,True
+2 proportional swing,N.04,PH,0.323219,0.027500,0.164460,False
+2 proportional swing,N.04,PN,0.225090,0.000500,0.196782,False
+2 proportional swing,N.04,OTHER,0.000000,0.000000,0.000000,False
+2 proportional swing,N.05,BN,0.447675,0.984000,0.572305,True
+2 proportional swing,N.05,PH,0.295230,0.012000,0.184871,False
+2 proportional swing,N.05,PN,0.257095,0.004000,0.242824,False
+2 proportional swing,N.05,OTHER,0.000000,0.000000,0.000000,False
+2 proportional swing,N.06,BN,0.388416,0.205000,0.416076,True
+2 proportional swing,N.06,PH,0.449845,0.795000,0.331363,False
+2 proportional swing,N.06,PN,0.161739,0.000000,0.239657,False
+2 proportional swing,N.06,OTHER,0.000000,0.000000,0.012904,False
+2 proportional swing,N.07,BN,0.370738,0.631000,0.393643,True
+2 proportional swing,N.07,PH,0.338000,0.292500,0.320828,False
+2 proportional swing,N.07,PN,0.291262,0.076500,0.265859,False
+2 proportional swing,N.07,OTHER,0.000000,0.000000,0.019669,False
+2 proportional swing,N.08,BN,0.410968,0.261000,0.466733,True
+2 proportional swing,N.08,PH,0.458971,0.739000,0.349425,False
+2 proportional swing,N.08,PN,0.130061,0.000000,0.150325,False
+2 proportional swing,N.08,OTHER,0.000000,0.000000,0.033517,False
+2 proportional swing,N.09,BN,0.395061,0.512000,0.405513,True
+2 proportional swing,N.09,PH,0.392438,0.487000,0.343629,False
+2 proportional swing,N.09,PN,0.212501,0.001000,0.244437,False
+2 proportional swing,N.09,OTHER,0.000000,0.000000,0.006421,False
+2 proportional swing,N.10,BN,0.453715,0.878500,0.567717,True
+2 proportional swing,N.10,PH,0.366930,0.121500,0.267456,False
+2 proportional swing,N.10,PN,0.179355,0.000000,0.136838,False
+2 proportional swing,N.10,OTHER,0.000000,0.000000,0.027990,False
+2 proportional swing,N.11,BN,0.602292,0.998000,0.402405,False
+2 proportional swing,N.11,PH,0.397708,0.002000,0.130835,False
+2 proportional swing,N.11,PN,0.000000,0.000000,0.436479,True
+2 proportional swing,N.11,OTHER,0.000000,0.000000,0.030282,False
+2 proportional swing,N.12,BN,0.432592,0.937000,0.400323,True
+2 proportional swing,N.12,PH,0.317770,0.059500,0.282956,False
+2 proportional swing,N.12,PN,0.249639,0.003500,0.316721,False
+2 proportional swing,N.12,OTHER,0.000000,0.000000,0.000000,False
+2 proportional swing,N.13,BN,0.377507,0.046000,0.396839,True
+2 proportional swing,N.13,PH,0.493945,0.954000,0.360293,False
+2 proportional swing,N.13,PN,0.128548,0.000000,0.230783,False
+2 proportional swing,N.13,OTHER,0.000000,0.000000,0.012085,False
+2 proportional swing,N.14,BN,0.397533,0.632500,0.384874,True
+2 proportional swing,N.14,PH,0.375871,0.365500,0.317820,False
+2 proportional swing,N.14,PN,0.226595,0.002000,0.297306,False
+2 proportional swing,N.14,OTHER,0.000000,0.000000,0.000000,False
+2 proportional swing,N.15,BN,0.356872,0.156000,0.357703,True
+2 proportional swing,N.15,PH,0.431499,0.844000,0.348019,False
+2 proportional swing,N.15,PN,0.211629,0.000000,0.198182,False
+2 proportional swing,N.15,OTHER,0.000000,0.000000,0.096097,False
+2 proportional swing,N.16,BN,0.232925,0.000000,0.243137,False
+2 proportional swing,N.16,PH,0.562034,1.000000,0.599696,True
+2 proportional swing,N.16,PN,0.205041,0.000000,0.157167,False
+2 proportional swing,N.16,OTHER,0.000000,0.000000,0.000000,False
+2 proportional swing,N.17,BN,0.376335,0.159500,0.350980,False
+2 proportional swing,N.17,PH,0.444085,0.840500,0.415522,True
+2 proportional swing,N.17,PN,0.179580,0.000000,0.226843,False
+2 proportional swing,N.17,OTHER,0.000000,0.000000,0.006656,False
+2 proportional swing,N.18,BN,0.416299,0.907500,0.510700,True
+2 proportional swing,N.18,PH,0.261340,0.012500,0.196782,False
+2 proportional swing,N.18,PN,0.317629,0.080000,0.285278,False
+2 proportional swing,N.18,OTHER,0.004731,0.000000,0.007241,False
+2 proportional swing,N.19,BN,0.298813,0.000000,0.202096,False
+2 proportional swing,N.19,PH,0.701187,1.000000,0.658595,True
+2 proportional swing,N.19,PN,0.000000,0.000000,0.139309,False
+2 proportional swing,N.19,OTHER,0.000000,0.000000,0.000000,False
+2 proportional swing,N.20,BN,0.189765,0.000000,0.120512,False
+2 proportional swing,N.20,PH,0.810235,1.000000,0.808281,True
+2 proportional swing,N.20,PN,0.000000,0.000000,0.071206,False
+2 proportional swing,N.20,OTHER,0.000000,0.000000,0.000000,False
+2 proportional swing,N.21,BN,0.290427,0.054000,0.383589,True
+2 proportional swing,N.21,PH,0.396465,0.853500,0.367210,False
+2 proportional swing,N.21,PN,0.309315,0.092500,0.235362,False
+2 proportional swing,N.21,OTHER,0.003793,0.000000,0.013840,False
+2 proportional swing,N.22,BN,0.184499,0.000000,0.117264,False
+2 proportional swing,N.22,PH,0.805955,1.000000,0.811914,True
+2 proportional swing,N.22,PN,0.000000,0.000000,0.056622,False
+2 proportional swing,N.22,OTHER,0.009547,0.000000,0.014200,False
+2 proportional swing,N.23,BN,0.348628,0.409000,0.430074,True
+2 proportional swing,N.23,PH,0.355064,0.486500,0.276507,False
+2 proportional swing,N.23,PN,0.296307,0.104500,0.282547,False
+2 proportional swing,N.23,OTHER,0.000000,0.000000,0.010873,False
+2 proportional swing,N.24,BN,0.345963,0.379000,0.319089,False
+2 proportional swing,N.24,PH,0.363164,0.541500,0.254335,False
+2 proportional swing,N.24,PN,0.290873,0.079500,0.346043,True
+2 proportional swing,N.24,OTHER,0.000000,0.000000,0.080533,False
+2 proportional swing,N.25,BN,0.460428,0.940000,0.453086,True
+2 proportional swing,N.25,PH,0.350950,0.060000,0.242761,False
+2 proportional swing,N.25,PN,0.188622,0.000000,0.304153,False
+2 proportional swing,N.25,OTHER,0.000000,0.000000,0.000000,False
+2 proportional swing,N.26,BN,0.415697,0.676500,0.433153,True
+2 proportional swing,N.26,PH,0.201773,0.000000,0.131975,False
+2 proportional swing,N.26,PN,0.382530,0.323500,0.426361,False
+2 proportional swing,N.26,OTHER,0.000000,0.000000,0.008512,False
+2 proportional swing,N.27,BN,0.450434,0.857500,0.584336,True
+2 proportional swing,N.27,PH,0.372567,0.142500,0.247407,False
+2 proportional swing,N.27,PN,0.177000,0.000000,0.168257,False
+2 proportional swing,N.27,OTHER,0.000000,0.000000,0.000000,False
+2 proportional swing,N.28,BN,0.488999,0.997500,0.480835,True
+2 proportional swing,N.28,PH,0.278637,0.002500,0.171537,False
+2 proportional swing,N.28,PN,0.232363,0.000000,0.337002,False
+2 proportional swing,N.28,OTHER,0.000000,0.000000,0.010626,False
+3 ethnic swing,N.01,BN,0.523442,1.000000,0.510046,True
+3 ethnic swing,N.01,PH,0.270537,0.000000,0.246556,False
+3 ethnic swing,N.01,PN,0.206022,0.000000,0.236079,False
+3 ethnic swing,N.01,OTHER,0.000000,0.000000,0.007319,False
+3 ethnic swing,N.02,BN,0.581451,1.000000,0.491371,True
+3 ethnic swing,N.02,PH,0.136855,0.000000,0.067513,False
+3 ethnic swing,N.02,PN,0.281694,0.000000,0.441116,False
+3 ethnic swing,N.02,OTHER,0.000000,0.000000,0.000000,False
+3 ethnic swing,N.03,BN,0.516016,1.000000,0.519421,True
+3 ethnic swing,N.03,PH,0.249657,0.000000,0.107998,False
+3 ethnic swing,N.03,PN,0.234327,0.000000,0.372581,False
+3 ethnic swing,N.03,OTHER,0.000000,0.000000,0.000000,False
+3 ethnic swing,N.04,BN,0.468721,0.996000,0.638758,True
+3 ethnic swing,N.04,PH,0.297407,0.004000,0.164460,False
+3 ethnic swing,N.04,PN,0.233873,0.000000,0.196782,False
+3 ethnic swing,N.04,OTHER,0.000000,0.000000,0.000000,False
+3 ethnic swing,N.05,BN,0.473609,0.996000,0.572305,True
+3 ethnic swing,N.05,PH,0.269372,0.001000,0.184871,False
+3 ethnic swing,N.05,PN,0.257019,0.003000,0.242824,False
+3 ethnic swing,N.05,OTHER,0.000000,0.000000,0.000000,False
+3 ethnic swing,N.06,BN,0.383467,0.247500,0.416076,True
+3 ethnic swing,N.06,PH,0.435102,0.752500,0.331363,False
+3 ethnic swing,N.06,PN,0.181430,0.000000,0.239657,False
+3 ethnic swing,N.06,OTHER,0.000000,0.000000,0.012904,False
+3 ethnic swing,N.07,BN,0.394991,0.756000,0.393643,True
+3 ethnic swing,N.07,PH,0.342620,0.224500,0.320828,False
+3 ethnic swing,N.07,PN,0.262388,0.019500,0.265859,False
+3 ethnic swing,N.07,OTHER,0.000000,0.000000,0.019669,False
+3 ethnic swing,N.08,BN,0.399848,0.228500,0.466733,True
+3 ethnic swing,N.08,PH,0.454187,0.771500,0.349425,False
+3 ethnic swing,N.08,PN,0.145965,0.000000,0.150325,False
+3 ethnic swing,N.08,OTHER,0.000000,0.000000,0.033517,False
+3 ethnic swing,N.09,BN,0.402569,0.561500,0.405513,True
+3 ethnic swing,N.09,PH,0.391729,0.437500,0.343629,False
+3 ethnic swing,N.09,PN,0.205702,0.001000,0.244437,False
+3 ethnic swing,N.09,OTHER,0.000000,0.000000,0.006421,False
+3 ethnic swing,N.10,BN,0.457993,0.934000,0.567717,True
+3 ethnic swing,N.10,PH,0.349690,0.066000,0.267456,False
+3 ethnic swing,N.10,PN,0.192317,0.000000,0.136838,False
+3 ethnic swing,N.10,OTHER,0.000000,0.000000,0.027990,False
+3 ethnic swing,N.11,BN,0.562203,0.999000,0.402405,False
+3 ethnic swing,N.11,PH,0.340404,0.001000,0.130835,False
+3 ethnic swing,N.11,PN,0.097392,0.000000,0.436479,True
+3 ethnic swing,N.11,OTHER,0.000000,0.000000,0.030282,False
+3 ethnic swing,N.12,BN,0.454209,0.984000,0.400323,True
+3 ethnic swing,N.12,PH,0.293290,0.014500,0.282956,False
+3 ethnic swing,N.12,PN,0.252500,0.001500,0.316721,False
+3 ethnic swing,N.12,OTHER,0.000000,0.000000,0.000000,False
+3 ethnic swing,N.13,BN,0.364842,0.041000,0.396839,True
+3 ethnic swing,N.13,PH,0.486421,0.959000,0.360293,False
+3 ethnic swing,N.13,PN,0.148737,0.000000,0.230783,False
+3 ethnic swing,N.13,OTHER,0.000000,0.000000,0.012085,False
+3 ethnic swing,N.14,BN,0.408785,0.684500,0.384874,True
+3 ethnic swing,N.14,PH,0.378333,0.314500,0.317820,False
+3 ethnic swing,N.14,PN,0.212882,0.001000,0.297306,False
+3 ethnic swing,N.14,OTHER,0.000000,0.000000,0.000000,False
+3 ethnic swing,N.15,BN,0.360944,0.130000,0.357703,True
+3 ethnic swing,N.15,PH,0.441392,0.870000,0.348019,False
+3 ethnic swing,N.15,PN,0.197665,0.000000,0.198182,False
+3 ethnic swing,N.15,OTHER,0.000000,0.000000,0.096097,False
+3 ethnic swing,N.16,BN,0.229510,0.000000,0.243137,False
+3 ethnic swing,N.16,PH,0.605283,1.000000,0.599696,True
+3 ethnic swing,N.16,PN,0.165208,0.000000,0.157167,False
+3 ethnic swing,N.16,OTHER,0.000000,0.000000,0.000000,False
+3 ethnic swing,N.17,BN,0.374686,0.159500,0.350980,False
+3 ethnic swing,N.17,PH,0.442477,0.840500,0.415522,True
+3 ethnic swing,N.17,PN,0.182836,0.000000,0.226843,False
+3 ethnic swing,N.17,OTHER,0.000000,0.000000,0.006656,False
+3 ethnic swing,N.18,BN,0.455564,0.986000,0.510700,True
+3 ethnic swing,N.18,PH,0.236392,0.001000,0.196782,False
+3 ethnic swing,N.18,PN,0.302866,0.013000,0.285278,False
+3 ethnic swing,N.18,OTHER,0.005178,0.000000,0.007241,False
+3 ethnic swing,N.19,BN,0.265442,0.000000,0.202096,False
+3 ethnic swing,N.19,PH,0.679831,1.000000,0.658595,True
+3 ethnic swing,N.19,PN,0.054727,0.000000,0.139309,False
+3 ethnic swing,N.19,OTHER,0.000000,0.000000,0.000000,False
+3 ethnic swing,N.20,BN,0.165695,0.000000,0.120512,False
+3 ethnic swing,N.20,PH,0.795428,1.000000,0.808281,True
+3 ethnic swing,N.20,PN,0.038877,0.000000,0.071206,False
+3 ethnic swing,N.20,OTHER,0.000000,0.000000,0.000000,False
+3 ethnic swing,N.21,BN,0.308467,0.071500,0.383589,True
+3 ethnic swing,N.21,PH,0.411927,0.911500,0.367210,False
+3 ethnic swing,N.21,PN,0.275577,0.017000,0.235362,False
+3 ethnic swing,N.21,OTHER,0.004029,0.000000,0.013840,False
+3 ethnic swing,N.22,BN,0.161204,0.000000,0.117264,False
+3 ethnic swing,N.22,PH,0.808570,1.000000,0.811914,True
+3 ethnic swing,N.22,PN,0.021885,0.000000,0.056622,False
+3 ethnic swing,N.22,OTHER,0.008341,0.000000,0.014200,False
+3 ethnic swing,N.23,BN,0.371061,0.529500,0.430074,True
+3 ethnic swing,N.23,PH,0.362523,0.449500,0.276507,False
+3 ethnic swing,N.23,PN,0.266415,0.021000,0.282547,False
+3 ethnic swing,N.23,OTHER,0.000000,0.000000,0.010873,False
+3 ethnic swing,N.24,BN,0.366768,0.460000,0.319089,False
+3 ethnic swing,N.24,PH,0.375289,0.528500,0.254335,False
+3 ethnic swing,N.24,PN,0.257943,0.011500,0.346043,True
+3 ethnic swing,N.24,OTHER,0.000000,0.000000,0.080533,False
+3 ethnic swing,N.25,BN,0.467956,0.975000,0.453086,True
+3 ethnic swing,N.25,PH,0.333083,0.025000,0.242761,False
+3 ethnic swing,N.25,PN,0.198961,0.000000,0.304153,False
+3 ethnic swing,N.25,OTHER,0.000000,0.000000,0.000000,False
+3 ethnic swing,N.26,BN,0.474570,0.952000,0.433153,True
+3 ethnic swing,N.26,PH,0.165200,0.000000,0.131975,False
+3 ethnic swing,N.26,PN,0.360230,0.048000,0.426361,False
+3 ethnic swing,N.26,OTHER,0.000000,0.000000,0.008512,False
+3 ethnic swing,N.27,BN,0.453766,0.921500,0.584336,True
+3 ethnic swing,N.27,PH,0.352142,0.078500,0.247407,False
+3 ethnic swing,N.27,PN,0.194093,0.000000,0.168257,False
+3 ethnic swing,N.27,OTHER,0.000000,0.000000,0.000000,False
+3 ethnic swing,N.28,BN,0.513317,1.000000,0.480835,True
+3 ethnic swing,N.28,PH,0.241386,0.000000,0.171537,False
+3 ethnic swing,N.28,PN,0.245297,0.000000,0.337002,False
+3 ethnic swing,N.28,OTHER,0.000000,0.000000,0.010626,False

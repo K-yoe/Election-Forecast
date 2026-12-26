@@ -1,0 +1,5 @@
+scenario,story,MUAFAKAT_med,MUAFAKAT_p10,MUAFAKAT_p90,PH_med,PH_p10,PH_p90,BERSATU_med,BERSATU_p10,BERSATU_p90,BERSAMA_med,BERSAMA_p10,BERSAMA_p90,OTHER_med,OTHER_p10,OTHER_p90,MalayMuafakat_med,MalayMuafakat_p10,MalayMuafakat_p90
+base,The pact works roughly as in recent state polls.,59.805,49.028,69.369,33.493,24.142,42.686,3.476,2.335,5.383,2.512,0.812,5.728,0.409,0.327,0.522,82.758,70.728,89.370
+consolidation,"Strong Malay consolidation behind the pact, Negeri Sembilan-like.",64.051,56.676,72.981,30.837,22.019,38.931,1.840,1.432,2.677,2.473,0.786,5.185,0.355,0.297,0.434,89.815,83.927,93.787
+weak_transfer,Friction in the pact; non-Malay voters mobilise.,44.653,32.033,55.418,44.235,33.879,54.901,7.383,4.979,10.447,2.772,0.992,6.078,0.615,0.494,0.781,67.839,52.795,78.684
+abstention,"Non-Malay voters stay home rather than switch, Johor-like.",64.840,52.208,74.235,28.199,19.157,39.063,3.384,2.040,5.787,2.594,0.838,5.624,0.389,0.292,0.535,81.036,68.460,88.628

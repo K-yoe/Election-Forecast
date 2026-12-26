@@ -1,0 +1,5 @@
+,prior_5pct,prior_50pct,prior_95pct,width_90pct,actual_2021,covered,width_ok
+BN,13.1077,29.8803,50.5318,37.4241,38.3939,True,True
+PH,20.1707,33.7890,54.2299,34.0593,35.8026,True,True
+PN,11.5274,27.6397,48.2833,36.7559,24.3146,True,True
+OTHER,0.5261,4.0892,17.6580,17.1319,1.4889,True,True
